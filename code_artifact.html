@@ -1,0 +1,2491 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Экспедиция Хронос-7: 3D-глобус Земли и загадки планеты</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Анимация модели профессора Матео Вега: оптимизированная и с корректной геометрией жестов */
+        @keyframes mateoBreathe {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-1.5px); }
+        }
+        @keyframes mateoHeadTilt {
+            0%, 100% { transform: rotate(0deg); }
+            50% { transform: rotate(1.5deg); }
+        }
+        @keyframes mateoBlink {
+            0%, 93%, 100% { transform: scaleY(1); }
+            96.5% { transform: scaleY(0.1); }
+        }
+        /* Приветствие: рука поднята вверх и слегка внутрь к зрителю */
+        @keyframes mateoGestureWave {
+            0%, 100% { transform: rotate(4deg); }
+            50% { transform: rotate(14deg); }
+        }
+        /* Восторг: энергичный взмах рукой вверх */
+        @keyframes mateoGestureCelebrate {
+            0%, 100% { transform: rotate(12deg); }
+            50% { transform: rotate(24deg); }
+        }
+        /* Раздумье: ладонь у подбородка / виска */
+        @keyframes mateoGestureThink {
+            0%, 100% { transform: rotate(18deg); }
+            50% { transform: rotate(23deg); }
+        }
+
+        .mateo-body-breathe {
+            transform-box: fill-box;
+            transform-origin: center bottom;
+            animation: mateoBreathe 3.8s ease-in-out infinite;
+        }
+        .mateo-head-anim {
+            transform-box: fill-box;
+            transform-origin: center 85%;
+            animation: mateoHeadTilt 5.2s ease-in-out infinite;
+        }
+        .mateo-eyes-blink {
+            transform-box: fill-box;
+            transform-origin: center center;
+            animation: mateoBlink 4.6s infinite;
+        }
+        .mateo-arm-right {
+            transform-box: view-box;
+            transform-origin: 80px 62px;
+            transition: transform 0.28s ease-out;
+        }
+        .mateo-arm-left {
+            transform-box: view-box;
+            transform-origin: 40px 62px;
+            transition: transform 0.28s ease-out;
+        }
+        .gesture-greeting .mateo-arm-right {
+            animation: mateoGestureWave 2.6s ease-in-out infinite;
+        }
+        .gesture-joy .mateo-arm-right {
+            animation: mateoGestureCelebrate 1.15s ease-in-out infinite;
+        }
+        .gesture-joy .mateo-arm-left {
+            transform: rotate(-10deg);
+        }
+        .gesture-thinking .mateo-arm-right {
+            animation: mateoGestureThink 2.8s ease-in-out infinite;
+        }
+        .gesture-puzzled .mateo-arm-right {
+            transform: rotate(-6deg);
+        }
+        .gesture-surprised .mateo-arm-right {
+            transform: rotate(10deg);
+        }
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            font-family: 'Inter', sans-serif;
+            background-color: #030712;
+            user-select: none;
+        }
+
+        #globeContainer {
+            position: fixed;
+            inset: 0;
+            width: 100vw;
+            height: 100vh;
+            cursor: grab;
+            z-index: 1;
+            background: radial-gradient(circle at 50% 50%, #071327 0%, #02050d 75%, #000000 100%);
+        }
+        #globeContainer:active {
+            cursor: grabbing;
+        }
+
+        /* Слой 2D-пинов поверх 3D-глобуса */
+        #markersOverlay {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 10;
+            overflow: hidden;
+        }
+
+        .globe-pin {
+            position: absolute;
+            top: 0;
+            left: 0;
+            transform: translate3d(-9999px, -9999px, 0);
+            pointer-events: auto;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            will-change: transform;
+        }
+
+        .pin-dot-wrap {
+            position: relative;
+            width: 22px;
+            height: 22px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transform: translate(-50%, -50%);
+            transition: transform 0.18s ease-out;
+        }
+
+        .globe-pin:hover .pin-dot-wrap,
+        .globe-pin.active .pin-dot-wrap {
+            transform: translate(-50%, -50%) scale(1.32);
+        }
+
+        .pin-core {
+            position: relative;
+            width: 16px;
+            height: 16px;
+            border-radius: 9999px;
+            border: 2px solid #ffffff;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.85);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 9px;
+        }
+
+        .globe-pin.solved .pin-core {
+            border-color: #34d399;
+        }
+
+        .globe-pin.active .pin-core {
+            width: 22px;
+            height: 22px;
+            font-size: 12px;
+            border-color: #fde68a;
+            box-shadow: 0 0 12px rgba(245, 158, 11, 0.9);
+        }
+
+        .pin-label {
+            background: rgba(2, 6, 23, 0.92);
+            border: 1px solid rgba(148, 163, 184, 0.35);
+            color: #f8fafc;
+            font-size: 11px;
+            font-weight: 500;
+            padding: 2px 7px;
+            border-radius: 7px;
+            white-space: nowrap;
+            transform: translate(-8px, -50%);
+            transition: opacity 0.15s ease;
+        }
+
+        .globe-pin.label-hidden .pin-label {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        .globe-pin:hover .pin-label,
+        .globe-pin.active .pin-label {
+            opacity: 1 !important;
+            border-color: #f59e0b;
+            background: #020617;
+        }
+
+        .drawer-transition {
+            transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
+        }
+
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 5px;
+            height: 5px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: rgba(15, 23, 42, 0.5);
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: rgba(148, 163, 184, 0.35);
+            border-radius: 9999px;
+        }
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+    </style>
+</head>
+<body class="text-slate-100 antialiased selection:bg-amber-500 selection:text-slate-950">
+
+    <!-- 3D-СЦЕНА ПЛАНЕТЫ ЗЕМЛЯ -->
+    <div id="globeContainer"></div>
+
+    <!-- СЛОЙ 2D-МАРКЕРОВ ДОСТОПРИМЕЧАТЕЛЬНОСТЕЙ -->
+    <div id="markersOverlay"></div>
+
+    <!-- ВЕРХНЯЯ ПАНЕЛЬ ПОИСКА И ФИЛЬТРОВ -->
+    <div class="fixed top-3 left-3 right-3 sm:right-auto sm:w-[435px] z-[100] flex flex-col gap-2 pointer-events-none">
+        <div class="pointer-events-auto bg-slate-950/95 border border-slate-700/90 rounded-2xl shadow-xl flex items-center px-3.5 py-2 gap-2.5 focus-within:border-amber-500 transition-colors">
+            <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-sky-500 to-indigo-600 flex items-center justify-center text-white shrink-0" title="Экспедиция Хронос-7">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="12" cy="12" r="10"></circle>
+                    <line x1="2" y1="12" x2="22" y2="12"></line>
+                    <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
+                </svg>
+            </div>
+            <input
+                id="searchInput"
+                type="text"
+                placeholder="Поиск места, страны или эпохи (26 тайн)..."
+                class="bg-transparent border-none outline-none text-sm text-slate-100 placeholder-slate-400 w-full"
+                autocomplete="off"
+            />
+            <button id="clearSearchBtn" class="hidden text-slate-400 hover:text-white p-1 rounded-lg" title="Очистить">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+            </button>
+            <div class="h-5 w-[1px] bg-slate-700"></div>
+            <button
+                id="randomArtifactBtn"
+                class="shrink-0 flex items-center gap-1.5 text-xs font-semibold bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 px-2.5 py-1.5 rounded-xl transition-colors active:scale-95"
+                title="Перелететь к случайной загадке"
+            >
+                <span>🎲</span>
+                <span class="hidden xs:inline">Случайно</span>
+            </button>
+        </div>
+
+        <!-- Выпадающий список результатов поиска -->
+        <div id="searchResultsDropdown" class="hidden pointer-events-auto bg-slate-950 border border-slate-700 rounded-2xl shadow-2xl overflow-hidden max-h-60 overflow-y-auto custom-scrollbar"></div>
+
+        <!-- Фильтры по частям света -->
+        <div class="pointer-events-auto flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5" id="regionFilters">
+            <button data-region="all" class="region-chip active whitespace-nowrap px-3 py-1.5 rounded-full text-xs font-semibold bg-amber-500 text-slate-950 shadow">
+                🌍 Весь мир (<span id="filterAllCount">26</span>)
+            </button>
+            <button data-region="asia" class="region-chip whitespace-nowrap px-3 py-1.5 rounded-full text-xs font-medium bg-slate-950/95 hover:bg-slate-900 text-slate-200 border border-slate-700">
+                Азия
+            </button>
+            <button data-region="europe" class="region-chip whitespace-nowrap px-3 py-1.5 rounded-full text-xs font-medium bg-slate-950/95 hover:bg-slate-900 text-slate-200 border border-slate-700">
+                Европа
+            </button>
+            <button data-region="africa" class="region-chip whitespace-nowrap px-3 py-1.5 rounded-full text-xs font-medium bg-slate-950/95 hover:bg-slate-900 text-slate-200 border border-slate-700">
+                Африка и Бл. Восток
+            </button>
+            <button data-region="america" class="region-chip whitespace-nowrap px-3 py-1.5 rounded-full text-xs font-medium bg-slate-950/95 hover:bg-slate-900 text-slate-200 border border-slate-700">
+                Америка
+            </button>
+            <button data-region="oceania" class="region-chip whitespace-nowrap px-3 py-1.5 rounded-full text-xs font-medium bg-slate-950/95 hover:bg-slate-900 text-slate-200 border border-slate-700">
+                Океания и Антарктида
+            </button>
+        </div>
+    </div>
+
+    <!-- ВЕРХНИЙ ПРАВЫЙ УГОЛ: ПРОГРЕСС ЭКСПЕДИЦИИ + ПЕРЕКЛЮЧАТЕЛЬ ПРОИЗВОДИТЕЛЬНОСТИ ДЛЯ СЛАБЫХ ПК -->
+    <div class="fixed top-3 right-3 z-[100] flex items-center gap-2">
+        <button
+            id="qualityToggleBtn"
+            class="flex items-center gap-1.5 bg-slate-950/95 hover:bg-slate-900 border border-slate-700 rounded-2xl px-3 py-2 text-xs text-slate-200 shadow-lg transition-colors"
+            title="Переключить качество 3D-графики (оптимизация для слабых ПК)"
+        >
+            <span id="fpsIndicator" class="w-2 h-2 rounded-full bg-emerald-400"></span>
+            <span class="hidden sm:inline text-slate-400">Графика:</span>
+            <span id="qualityLabel" class="font-semibold text-sky-300">Средняя</span>
+            <span id="fpsText" class="hidden md:inline text-[11px] font-mono text-slate-400">(60 FPS)</span>
+        </button>
+
+        <div class="hidden md:flex items-center gap-2.5 bg-slate-950/95 border border-slate-700 rounded-2xl px-3.5 py-2 shadow-lg">
+            <div class="text-right">
+                <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Хронос-7</div>
+                <div class="text-xs text-amber-400 font-medium">Тайны: <span id="solvedCounter" class="font-bold text-white">0</span>/<span id="totalCounter">26</span></div>
+            </div>
+            <div class="w-8 h-8 rounded-xl bg-slate-900 border border-amber-500/40 flex items-center justify-center text-base">
+                🧭
+            </div>
+        </div>
+    </div>
+
+    <!-- БОКОВАЯ КАРТОЧКА ДОСТОПРИМЕЧАТЕЛЬНОСТИ С ИЛЛЮСТРАЦИЕЙ И СХЕМОЙ АРТЕФАКТА -->
+    <aside
+        id="artifactDrawer"
+        class="fixed z-[150] bottom-0 left-0 right-0 sm:top-[106px] sm:left-3 sm:bottom-3 sm:w-[430px] max-h-[85vh] sm:max-h-none bg-slate-950 border-t sm:border border-slate-700 rounded-t-3xl sm:rounded-2xl shadow-2xl flex flex-col overflow-hidden translate-y-full sm:translate-y-0 sm:-translate-x-[115%] opacity-0 pointer-events-none drawer-transition"
+    >
+        <div class="relative h-48 sm:h-52 w-full bg-slate-900 border-b border-slate-800 shrink-0 overflow-hidden">
+            <canvas id="artifactArtworkCanvas" class="w-full h-full block"></canvas>
+
+            <button
+                id="toggleArtworkModeBtn"
+                class="absolute bottom-2.5 left-3 z-20 flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-950/90 hover:bg-slate-900 text-amber-300 border border-amber-500/40 transition-colors"
+                title="Переключить вид между художественной иллюстрацией и археологической схемой"
+            >
+                <span id="artworkModeIcon">📐</span>
+                <span id="artworkModeText">Схема артефакта</span>
+            </button>
+
+            <button
+                id="closeDrawerBtn"
+                class="absolute top-3 right-3 z-20 w-8 h-8 rounded-full bg-slate-950/90 hover:bg-slate-900 text-slate-300 hover:text-white border border-slate-700 flex items-center justify-center"
+                title="Закрыть карточку"
+            >
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+            </button>
+
+            <div id="drawerRegionBadge" class="absolute top-3 left-3 z-20 px-2.5 py-1 rounded-lg text-[11px] font-semibold uppercase tracking-wider bg-slate-950/90 text-sky-300 border border-sky-500/40"></div>
+            <div id="drawerCoords" class="absolute bottom-2.5 right-3 z-20 text-[11px] font-mono text-slate-200 bg-slate-950/90 px-2 py-0.5 rounded-md border border-slate-700"></div>
+        </div>
+
+        <div class="p-4 sm:p-5 overflow-y-auto custom-scrollbar flex-1 space-y-4">
+            <div>
+                <div class="flex items-center gap-2 text-xs text-amber-400 font-medium mb-1">
+                    <span id="drawerCountry"></span>
+                    <span>•</span>
+                    <span id="drawerEra"></span>
+                </div>
+                <h2 id="drawerTitle" class="text-lg sm:text-xl font-bold text-white leading-snug"></h2>
+            </div>
+
+            <div class="grid grid-cols-3 gap-2">
+                <button id="zoomToArtifactBtn" class="flex items-center justify-center gap-1 text-xs font-medium bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 py-2 px-2 rounded-xl transition-colors">
+                    <span>🔭</span>
+                    <span>Вблизи</span>
+                </button>
+                <button id="copyCoordsBtn" class="flex items-center justify-center gap-1 text-xs font-medium bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 py-2 px-2 rounded-xl transition-colors">
+                    <span>📋</span>
+                    <span>Коорд.</span>
+                </button>
+                <button id="nextTourBtn" class="flex items-center justify-center gap-1 text-xs font-semibold bg-amber-500 hover:bg-amber-400 text-slate-950 py-2 px-2 rounded-xl transition-colors">
+                    <span>Дальше</span>
+                    <span>→</span>
+                </button>
+            </div>
+
+            <!-- Блок мини-викторины «Угадай тайну» с полноценной моделью профессора Матео Веги -->
+            <div id="quizSection" class="bg-slate-900/95 border border-amber-500/45 rounded-2xl p-3.5 space-y-3">
+                <div class="flex items-center justify-between">
+                    <span class="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-amber-400">
+                        <span>🕵️</span> Загадка объекта
+                    </span>
+                    <button id="askMateoHintBtn" class="text-[11px] font-semibold text-sky-300 hover:text-sky-200 underline">
+                        💡 Подсказка проф. Матео
+                    </button>
+                </div>
+
+                <div class="flex items-end gap-2.5 bg-slate-950/90 border border-slate-800 rounded-2xl p-2.5">
+                    <div id="quizMateoStage" class="w-24 h-28 rounded-xl bg-gradient-to-b from-amber-500/15 via-slate-900 to-slate-950 border border-amber-500/40 shrink-0 flex items-end justify-center overflow-hidden"></div>
+                    <div class="flex-1 min-w-0 self-stretch flex flex-col justify-between">
+                        <div class="flex items-center justify-between gap-1.5 mb-1">
+                            <span class="text-[11px] font-bold text-amber-300">Проф. Матео Вега</span>
+                            <span id="quizMateoEmotionTag" class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-sky-500/20 text-sky-300 border border-sky-500/40">
+                                🤔 Задумчив
+                            </span>
+                        </div>
+                        <div class="relative bg-slate-900 border border-slate-700/80 rounded-xl p-2.5 text-xs text-slate-200 leading-relaxed">
+                            <p id="quizMateoBubbleText">Вопрос непростой. Если нужно — нажми на мелкую подсказку, но ответ придётся вычислить самому.</p>
+                        </div>
+                    </div>
+                </div>
+
+                <p id="quizQuestion" class="text-sm font-semibold text-white leading-relaxed"></p>
+                <div id="quizOptions" class="space-y-1.5 pt-0.5"></div>
+                <div id="quizFeedback" class="hidden text-xs rounded-xl p-2.5 leading-relaxed"></div>
+                <button id="skipQuizBtn" class="w-full text-center text-[11px] text-slate-400 hover:text-amber-300 underline pt-0.5">
+                    Открыть архив без ответа
+                </button>
+            </div>
+
+            <!-- Полное историческое досье -->
+            <div id="storySection" class="hidden space-y-3">
+                <div class="space-y-1">
+                    <h3 class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Историческое досье</h3>
+                    <p id="drawerDescription" class="text-sm text-slate-200 leading-relaxed"></p>
+                </div>
+
+                <div class="bg-slate-900 border-l-4 border-amber-500 rounded-r-xl p-3 space-y-1">
+                    <div class="text-xs font-bold text-amber-400 flex items-center gap-1.5">
+                        <span>🔍</span> Главная тайна
+                    </div>
+                    <p id="drawerMystery" class="text-xs text-slate-300 leading-relaxed"></p>
+                </div>
+
+                <div class="bg-sky-950/50 border border-sky-500/30 rounded-xl p-3 space-y-1">
+                    <div class="text-xs font-bold text-sky-300 flex items-center gap-1.5">
+                        <span>💡</span> Полевой факт
+                    </div>
+                    <p id="drawerFact" class="text-xs text-slate-300 leading-relaxed"></p>
+                </div>
+            </div>
+        </div>
+    </aside>
+
+    <!-- НИЖНЯЯ ПАНЕЛЬ НАСТАВНИКА: ПРОФЕССОР МАТЕО ВЕГА (Куско, Перу) -->
+    <div id="mateoPanel" class="fixed bottom-3 left-3 right-16 sm:right-auto sm:w-[475px] z-[110] bg-slate-950/95 border border-amber-500/50 rounded-2xl p-3 shadow-2xl transition-colors duration-300">
+        <div class="flex items-end gap-3">
+            <div id="mateoAvatarFrame" class="relative w-20 h-24 rounded-2xl bg-gradient-to-b from-amber-500/20 via-slate-900 to-slate-950 border-2 border-amber-500/60 shrink-0 flex items-end justify-center overflow-hidden transition-colors duration-300"></div>
+
+            <div class="min-w-0 flex-1 self-stretch flex flex-col justify-between">
+                <div class="flex items-center justify-between gap-2 mb-1">
+                    <div class="flex items-center gap-1.5 min-w-0">
+                        <span class="text-xs font-bold text-white truncate">Проф. Матео Вега (Куско)</span>
+                        <span id="mateoEmotionBadge" class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500/20 text-amber-300 border border-amber-500/40 shrink-0">
+                            👋 Приветствует
+                        </span>
+                    </div>
+                    <button id="toggleMateoCollapseBtn" class="text-slate-400 hover:text-white text-xs px-1.5 py-0.5 rounded" title="Свернуть / развернуть советника">
+                        ▾
+                    </button>
+                </div>
+
+                <p id="mateoSpeechText" class="text-xs text-slate-200 leading-relaxed line-clamp-3">
+                    ¡Hola, коллега! Я профессор Матео Вега из Куско. Вращай глобус Земли, выбирай любую точку и разгадывай древние тайны экспедиции «Хронос-7»!
+                </p>
+
+                <div id="mateoActionsRow" class="flex items-center gap-2 mt-2">
+                    <button id="mateoHintActionBtn" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 border border-sky-500/40 transition-colors">
+                        💡 Подсказка профессора
+                    </button>
+                    <button id="mateoNextActionBtn" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 transition-colors">
+                        🧭 Следующий объект
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- НИЖНИЙ ПРАВЫЙ УГОЛ: НАВИГАЦИЯ GOOGLE EARTH -->
+    <div class="fixed bottom-3 right-3 z-[100] flex flex-col gap-2">
+        <button
+            id="autoRotateBtn"
+            class="w-10 h-10 bg-slate-950/95 hover:bg-slate-900 border border-amber-500/60 rounded-xl shadow-lg flex items-center justify-center text-amber-400 transition-colors active:scale-95"
+            title="Включить / выключить автовращение планеты"
+        >
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"></path><polyline points="21 3 21 8 16 8"></polyline></svg>
+        </button>
+
+        <button
+            id="resetGlobeBtn"
+            class="w-10 h-10 bg-slate-950/95 hover:bg-slate-900 border border-slate-700 rounded-xl shadow-lg flex items-center justify-center text-slate-200 hover:text-sky-400 transition-colors active:scale-95"
+            title="Общий вид планеты"
+        >
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>
+        </button>
+
+        <div class="bg-slate-950/95 border border-slate-700 rounded-xl shadow-lg flex flex-col overflow-hidden">
+            <button
+                id="zoomInBtn"
+                class="w-10 h-10 hover:bg-slate-800 flex items-center justify-center text-slate-200 hover:text-white border-b border-slate-800"
+                title="Приблизить к поверхности"
+            >
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+            </button>
+            <button
+                id="zoomOutBtn"
+                class="w-10 h-10 hover:bg-slate-800 flex items-center justify-center text-slate-200 hover:text-white"
+                title="Отдалить в космос"
+            >
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+            </button>
+        </div>
+    </div>
+
+    <!-- ВСПЛЫВАЮЩЕЕ УВЕДОМЛЕНИЕ -->
+    <div id="toastNotification" class="fixed top-16 left-1/2 -translate-x-1/2 z-[200] bg-slate-950 border border-amber-500/60 text-white text-xs font-medium px-4 py-2 rounded-full shadow-2xl opacity-0 pointer-events-none transition-opacity duration-200"></div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script>
+        // ============================================================================
+        // ПОЛНОЦЕННАЯ МОДЕЛЬ ПРОФЕССОРА МАТЕО ВЕГИ (КУСКО, ПЕРУ) И СИСТЕМА 5 ЭМОЦИЙ
+        // ============================================================================
+        const MATEO_EMOTIONS = {
+            greeting: {
+                badge: '👋 Приветствует',
+                badgeClass: 'bg-amber-500/20 text-amber-300 border-amber-500/40',
+                frameClass: 'border-amber-500/60 from-amber-500/20',
+                gestureClass: 'gesture-greeting',
+                browLeft: 'M48 33 Q52 30 56 33',
+                browRight: 'M64 33 Q68 30 72 33',
+                mouth: 'M53 47 Q60 52 67 47',
+                eyeRadius: 2.1
+            },
+            thinking: {
+                badge: '🤔 Задумчив',
+                badgeClass: 'bg-sky-500/20 text-sky-300 border-sky-500/40',
+                frameClass: 'border-sky-500/70 from-sky-500/20',
+                gestureClass: 'gesture-thinking',
+                browLeft: 'M48 35 Q52 34 56 35',
+                browRight: 'M64 31 Q68 29 72 32',
+                mouth: 'M55 48 Q60 47 65 49',
+                eyeRadius: 1.9
+            },
+            joy: {
+                badge: '🤩 Восторг',
+                badgeClass: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40',
+                frameClass: 'border-emerald-500/75 from-emerald-500/25',
+                gestureClass: 'gesture-joy',
+                browLeft: 'M48 31 Q52 28 56 31',
+                browRight: 'M64 31 Q68 28 72 31',
+                mouth: 'M52 46 Q60 55 68 46',
+                eyeRadius: 2.4
+            },
+            puzzled: {
+                badge: '😅 Озадачен',
+                badgeClass: 'bg-rose-500/20 text-rose-300 border-rose-500/40',
+                frameClass: 'border-rose-500/70 from-rose-500/20',
+                gestureClass: 'gesture-puzzled',
+                browLeft: 'M48 32 Q52 35 56 36',
+                browRight: 'M64 36 Q68 35 72 32',
+                mouth: 'M54 50 Q60 46 66 50',
+                eyeRadius: 1.9
+            },
+            surprised: {
+                badge: '😲 Удивлён',
+                badgeClass: 'bg-purple-500/20 text-purple-300 border-purple-500/40',
+                frameClass: 'border-purple-500/70 from-purple-500/20',
+                gestureClass: 'gesture-surprised',
+                browLeft: 'M48 30 Q52 27 56 30',
+                browRight: 'M64 30 Q68 27 72 30',
+                mouth: 'M57 48 A2.6 3.1 0 1 0 63 48 A2.6 3.1 0 1 0 57 48',
+                eyeRadius: 2.5
+            }
+        };
+
+        function buildMateoFullFigureSVG(prefix) {
+            return `
+                <svg id="${prefix}_svg" viewBox="0 0 120 145" class="w-full h-full gesture-greeting overflow-visible">
+                    <g class="mateo-body-breathe">
+                        <!-- Походные брюки и ремень с золотой пряжкой инков -->
+                        <rect x="44" y="106" width="13" height="36" rx="5" fill="#1e293b"/>
+                        <rect x="63" y="106" width="13" height="36" rx="5" fill="#1e293b"/>
+                        <rect x="41" y="102" width="38" height="7" rx="3" fill="#451a03"/>
+                        <rect x="56" y="101.5" width="8" height="8" rx="1.5" fill="#f59e0b"/>
+
+                        <!-- Левая рука с полевым планшетом «Хронос-7» -->
+                        <g class="mateo-arm-left">
+                            <path d="M40 62 C27 70, 25 88, 34 97" stroke="#3f6212" stroke-width="11" stroke-linecap="round" fill="none"/>
+                            <circle cx="35" cy="98" r="5.5" fill="#d99b6c"/>
+                            <rect x="20" y="84" width="24" height="18" rx="3" transform="rotate(-12 20 84)" fill="#0f172a" stroke="#38bdf8" stroke-width="1.5"/>
+                            <line x1="24" y1="89" x2="38" y2="86" stroke="#38bdf8" stroke-width="1.2"/>
+                            <line x1="25" y1="93" x2="36" y2="91" stroke="#f59e0b" stroke-width="1.2"/>
+                        </g>
+
+                        <!-- Торс: экспедиционная куртка цвета хаки, рубашка и перуанский шейный платок -->
+                        <path d="M37 60 C37 54, 83 54, 83 60 L81 104 L39 104 Z" fill="#3f6212"/>
+                        <polygon points="51,56 69,56 60,72" fill="#fef3c7"/>
+                        <polygon points="53,57 67,57 60,67" fill="#d97706"/>
+                        <path d="M51 56 L47 75 L56 72 Z" fill="#365314"/>
+                        <path d="M69 56 L73 75 L64 72 Z" fill="#365314"/>
+                        <rect x="43" y="78" width="11" height="12" rx="2" fill="#365314" stroke="#4d7c0f" stroke-width="1"/>
+                        <rect x="66" y="78" width="11" height="12" rx="2" fill="#365314" stroke="#4d7c0f" stroke-width="1"/>
+
+                        <!-- Правая жестикулирующая рука -->
+                        <g class="mateo-arm-right">
+                            <path d="M80 62 C91 54, 90 40, 82 32" stroke="#3f6212" stroke-width="11" stroke-linecap="round" fill="none"/>
+                            <circle cx="81" cy="30" r="5.5" fill="#d99b6c"/>
+                            <path d="M77 27 L83 23 L86 28" stroke="#d99b6c" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+                        </g>
+
+                        <!-- Голова, шляпа исследователя и мимика -->
+                        <g class="mateo-head-anim">
+                            <rect x="54" y="50" width="12" height="9" rx="4" fill="#c68658"/>
+                            <ellipse cx="60" cy="24" rx="34" ry="7" fill="#78350f"/>
+                            <path d="M39 24 C41 8, 79 8, 81 24 Z" fill="#92400e"/>
+                            <rect x="40" y="20" width="40" height="3.5" rx="1.8" fill="#f59e0b"/>
+
+                            <path d="M44 25 C44 52, 76 52, 76 25 Z" fill="#d99b6c"/>
+                            <path d="M43 25 C41 33, 43 38, 46 40 L46 26 Z" fill="#334155"/>
+                            <path d="M77 25 C79 33, 77 38, 74 40 L74 26 Z" fill="#334155"/>
+
+                            <path id="${prefix}_browL" d="M48 33 Q52 30 56 33" stroke="#1e293b" stroke-width="2.1" fill="none" stroke-linecap="round"/>
+                            <path id="${prefix}_browR" d="M64 33 Q68 30 72 33" stroke="#1e293b" stroke-width="2.1" fill="none" stroke-linecap="round"/>
+
+                            <g class="mateo-eyes-blink">
+                                <circle id="${prefix}_eyeL" cx="52" cy="37" r="2.1" fill="#0f172a"/>
+                                <circle id="${prefix}_eyeR" cx="68" cy="37" r="2.1" fill="#0f172a"/>
+                            </g>
+                            <circle cx="52" cy="37" r="5.5" fill="none" stroke="#fbbf24" stroke-width="1.3"/>
+                            <circle cx="68" cy="37" r="5.5" fill="none" stroke="#fbbf24" stroke-width="1.3"/>
+                            <line x1="57.5" y1="37" x2="62.5" y2="37" stroke="#fbbf24" stroke-width="1.3"/>
+
+                            <path d="M48 44 Q60 41 72 44 Q69 54 60 55 Q51 54 48 44 Z" fill="#475569" opacity="0.88"/>
+
+                            <path id="${prefix}_mouth" d="M53 47 Q60 52 67 47" stroke="#fef3c7" stroke-width="2.1" fill="none" stroke-linecap="round"/>
+                        </g>
+                    </g>
+                </svg>
+            `;
+        }
+
+        function initMateoModels() {
+            const dockFrame = document.getElementById('mateoAvatarFrame');
+            const quizStage = document.getElementById('quizMateoStage');
+            if (dockFrame) dockFrame.innerHTML = buildMateoFullFigureSVG('dockMateo');
+            if (quizStage) quizStage.innerHTML = buildMateoFullFigureSVG('quizMateo');
+        }
+
+        function updateSingleMateoSVG(prefix, emo) {
+            const svg = document.getElementById(`${prefix}_svg`);
+            if (!svg) return;
+            svg.classList.remove('gesture-greeting', 'gesture-thinking', 'gesture-joy', 'gesture-puzzled', 'gesture-surprised');
+            svg.classList.add(emo.gestureClass);
+
+            const browL = document.getElementById(`${prefix}_browL`);
+            const browR = document.getElementById(`${prefix}_browR`);
+            const mouth = document.getElementById(`${prefix}_mouth`);
+            const eyeL = document.getElementById(`${prefix}_eyeL`);
+            const eyeR = document.getElementById(`${prefix}_eyeR`);
+
+            if (browL) browL.setAttribute('d', emo.browLeft);
+            if (browR) browR.setAttribute('d', emo.browRight);
+            if (mouth) mouth.setAttribute('d', emo.mouth);
+            if (eyeL) eyeL.setAttribute('r', emo.eyeRadius);
+            if (eyeR) eyeR.setAttribute('r', emo.eyeRadius);
+        }
+
+        function setMateoEmotion(emotionKey, message, quizBubbleMessage = null) {
+            const emo = MATEO_EMOTIONS[emotionKey] || MATEO_EMOTIONS.greeting;
+
+            const badgeEl = document.getElementById('mateoEmotionBadge');
+            const frameEl = document.getElementById('mateoAvatarFrame');
+            if (badgeEl) {
+                badgeEl.textContent = emo.badge;
+                badgeEl.className = `px-2 py-0.5 rounded-full text-[10px] font-semibold border shrink-0 transition-colors ${emo.badgeClass}`;
+            }
+            if (frameEl) {
+                frameEl.className = `relative w-20 h-24 rounded-2xl bg-gradient-to-b via-slate-900 to-slate-950 border-2 shrink-0 flex items-end justify-center overflow-hidden transition-colors duration-300 ${emo.frameClass}`;
+            }
+            if (message) {
+                document.getElementById('mateoSpeechText').textContent = message;
+            }
+
+            const quizTagEl = document.getElementById('quizMateoEmotionTag');
+            const quizStageEl = document.getElementById('quizMateoStage');
+            const quizBubbleEl = document.getElementById('quizMateoBubbleText');
+            if (quizTagEl) {
+                quizTagEl.textContent = emo.badge;
+                quizTagEl.className = `px-2 py-0.5 rounded-full text-[10px] font-semibold border shrink-0 transition-colors ${emo.badgeClass}`;
+            }
+            if (quizStageEl) {
+                quizStageEl.className = `w-24 h-28 rounded-xl bg-gradient-to-b via-slate-900 to-slate-950 border shrink-0 flex items-end justify-center overflow-hidden transition-colors duration-300 ${emo.frameClass}`;
+            }
+            if (quizBubbleEl && (quizBubbleMessage || message)) {
+                quizBubbleEl.textContent = quizBubbleMessage || message;
+            }
+
+            updateSingleMateoSVG('dockMateo', emo);
+            updateSingleMateoSVG('quizMateo', emo);
+        }
+
+        // ============================================================================
+        // БАЗА ДАННЫХ ДОСТОПРИМЕЧАТЕЛЬНОСТЕЙ И ТАЙН ПЛАНЕТЫ
+        // ============================================================================
+        const LANDMARKS = [
+            {
+                id: 'issyk-kurgan',
+                title: 'Иссыкский курган (Золотой человек)',
+                country: 'Казахстан (Жетысу)',
+                region: 'asia',
+                regionLabel: 'Центральная Азия',
+                era: 'V–IV вв. до н.э.',
+                lat: 43.394,
+                lng: 77.386,
+                icon: '👑',
+                color: '#f59e0b',
+                artTheme: 'pyramids',
+                hint: 'Намёк: посмотри на сосуд, поднятый рядом с погребальным ложем, — он связан с письмом, а не с драгоценностями.',
+                description: 'В 1969 году близ города Есик в сакском кургане было найдено нетронутое погребение юного вождя в парадном облачении, украшенном более чем 4000 золотых пластин в «зверином стиле».',
+                mystery: 'Серебряная чаша из кургана содержит 26 знаков древнейшего рунического письма — одного из самых ранних памятников письменности в степях Евразии.',
+                fact: 'Высота конусообразного головного убора (кулаха) достигает 70 сантиметров и украшена изображениями крылатых коней-тулпаров и снежных барсов.',
+                quiz: {
+                    question: 'Какой артефакт из Иссыкского кургана вызвал наиболее острые дискуссии среди лингвистов и эпиграфистов из-за 26 гравированных знаков, и какой в нём есть нюанс сохранности?',
+                    options: ['Серебряная чаша с дна могильной ямы, у которой часть знаков была повреждена или утрачена при обрушении/извлечении', 'Золотая налобная пластина конусного кулаха с рунической строкой по краю', 'Бронзовое зеркало из бокового тайника с двойной зеркальной надписью'],
+                    correctIndex: 0,
+                    explanation: 'Речь идёт о серебряной чаше с 26 знаками на донце — при этом ряд знаков сохранился фрагментарно, что и породило разные гипотезы прочтения.'
+                }
+            },
+            {
+                id: 'tamgaly',
+                title: 'Петроглифы Тамгалы',
+                country: 'Казахстан (Алматинская обл.)',
+                region: 'asia',
+                regionLabel: 'Центральная Азия',
+                era: 'XIV в. до н.э. — бронзовый век',
+                lat: 43.802,
+                lng: 75.534,
+                icon: '☀️',
+                color: '#eab308',
+                artTheme: 'canyon',
+                hint: 'Намёк: вглядись в «нимб» вокруг головы центральных фигур — там нет ни волн, ни рогов.',
+                description: 'Древнее святилище в урочище Тамгалы насчитывает около 5000 наскальных рисунков, созданных в эпоху бронзы, раннего железа и средневековья.',
+                mystery: 'Особое место занимают «солнцеголовые» божества — редчайшие петроглифы, отражающие солярные культы древних скотоводов.',
+                fact: 'Комплекс Тамгалы первым среди памятников наскального искусства Центральной Азии был включён в Список Всемирного наследия ЮНЕСКО.',
+                quiz: {
+                    question: 'В чём состоит особенность иконографии «солнцеголовых» персонажей Тамгалы при сопоставлении с соседними сценами охоты и быта бронзового века?',
+                    options: ['Голова изображена в виде диска или лучистого/точечного венца при условном или ритуальном положении рук и ряде мелких фигур рядом', 'Персонаж всегда изображён верхом на крылатом верблюде с луком в обеих руках', 'Вокруг головы вырезана календарная сетка из 12 секторов с точками'],
+                    correctIndex: 0,
+                    explanation: '«Солнцеголовые» фигуры Тамгалы выделяются лучистым или точечным венцом вокруг головы и устойчивой композиционной связью с рядом меньших антропоморфных фигур.'
+                }
+            },
+            {
+                id: 'bozjyra',
+                title: 'Урочище Бозжыра (Мангыстау)',
+                country: 'Казахстан (Мангыстау)',
+                region: 'asia',
+                regionLabel: 'Центральная Азия',
+                era: 'Мезозой (около 70 млн лет назад)',
+                lat: 43.416,
+                lng: 54.072,
+                icon: '🏔️',
+                color: '#38bdf8',
+                artTheme: 'white-cliffs',
+                hint: 'Намёк: подумай, откуда берутся мощные пласты белого мела с морской фауной внутри.',
+                description: 'Грандиозный ландшафт плато Устюрт с белоснежными меловыми скалами-останцами, напоминающими башни замков и гигантские клыки.',
+                mystery: 'Миллионы лет назад здесь плескался древний океан Тетис — в меловых породах до сих пор находят окаменелые раковины аммонитов и зубы доисторических акул.',
+                fact: 'Два самых узнаваемых пика Бозжыры высотой более 200 метров называют «Клыками» или «Юртами».',
+                quiz: {
+                    question: 'Какое сочетание геологических факторов объясняет присутствие останков морской фауны в светлых карбонатных и меловых толщах Бозжыры?',
+                    options: ['Осадконакопление в морском бассейне древнего океана Тетис с последующим тектоническим поднятием и эрозией', 'Выпадение вулканического пепла в замкнутое солёное озеро в плейстоцене', 'Перенос ледниковыми потоками с высокогорий Памира в конце четвертичного периода'],
+                    correctIndex: 0,
+                    explanation: 'Морские отложения древнего Тетиса формировались на дне шельфа, а позже поднялись и были вырезаны ветром и водой в останцы.'
+                }
+            },
+            {
+                id: 'samarkand-ulughbek',
+                title: 'Обсерватория Улугбека и Регистан',
+                country: 'Узбекистан (Самарканд)',
+                region: 'asia',
+                regionLabel: 'Центральная Азия',
+                era: 'XV век н.э.',
+                lat: 39.675,
+                lng: 67.006,
+                icon: '🔭',
+                color: '#60a5fa',
+                artTheme: 'taj-mahal',
+                hint: 'Намёк: в XV веке оптических линз ещё не было — измерения шли по дуге огромного радиуса.',
+                description: 'В 1420-х годах правитель и учёный Мирзо Улугбек построил в Самарканде крупнейшую обсерваторию средневекового Востока.',
+                mystery: 'С помощью подземного секстанта радиусом 40 метров астрономы вычислили продолжительность звёздного года с погрешностью всего в 58 секунд!',
+                fact: 'Звёздный каталог «Зидж-и Гурагани», составленный в Самарканде, содержал точные координаты 1018 звёзд и веками использовался в Европе и Азии.',
+                quiz: {
+                    question: 'Какой инструмент использовался в обсерватории Улугбека и почему его расположили частично в подземной траншее?',
+                    options: ['Гигантский неподвижный дуговой инструмент (факхри/секстант или квадрант огромного радиуса), защищённый от температурных деформаций и вибраций', 'Вращающийся бронзовый астролябий с медными линзами на 40-метровой башне', 'Водяной маятниковый хронометр, связанный с меридиональной щелью'],
+                    correctIndex: 0,
+                    explanation: 'Огромный радиус дуги обеспечивал мелкую градусную шкалу, а заглубление в породу помогало сохранять стабильность конструкции.'
+                }
+            },
+            {
+                id: 'great-wall',
+                title: 'Великая Китайская стена',
+                country: 'Китай',
+                region: 'asia',
+                regionLabel: 'Восточная Азия',
+                era: 'III в. до н.э. — XVII в. н.э.',
+                lat: 40.431,
+                lng: 116.57,
+                icon: '🏯',
+                color: '#f97316',
+                artTheme: 'canyon',
+                hint: 'Намёк: речь идёт не о минерале или смоле, а о крахмалистом продукте из южных провинций.',
+                description: 'Крупнейший памятник архитектуры в истории человечества, протянувшийся более чем на 21 000 километров через горы и пустыни Северного Китая.',
+                mystery: 'При строительстве участков эпохи Мин в известковый раствор добавляли отвар клейкого риса — это сделало кладку настолько прочной, что сквозь неё не прорастали даже сорняки.',
+                fact: 'Вопреки популярному мифу, стена слишком узка, чтобы её можно было увидеть с орбиты невооружённым глазом без оптики.',
+                quiz: {
+                    question: 'Какой именно биохимический механизм обеспечивал прочность раствора с добавлением отвара клейкого риса на участках эпохи Мин?',
+                    options: ['Образование плотного композита из карбоната кальция и полисахарида амилопектина, тормозящего рост кристаллов и прорастание корней', 'Химическая реакция крахмала с вулканическим стеклом, превращающая швы в монолитный базальт', 'Выделение природного антисептика при брожении рисовой каши внутри кладки'],
+                    correctIndex: 0,
+                    explanation: 'Амилопектин выступает органическим связующим и регулятором кристаллизации, делая известковый раствор более плотным и устойчивым.'
+                }
+            },
+            {
+                id: 'terracotta-army',
+                title: 'Терракотовая армия',
+                country: 'Китай (Сиань)',
+                region: 'asia',
+                regionLabel: 'Восточная Азия',
+                era: '210 г. до н.э.',
+                lat: 34.384,
+                lng: 109.278,
+                icon: '🗿',
+                color: '#ef4444',
+                artTheme: 'megaliths',
+                hint: 'Намёк: ремесленники не штамповали лица по одной матрице — присмотрись к деталям на уровне ушей и скул.',
+                description: 'Захоронение более 8000 полноразмерных терракотовых статуй китайских воинов и боевых коней рядом с гробницей первого императора Цинь Шихуанди.',
+                mystery: 'Среди тысяч солдат нет двух одинаковых лиц — у каждого воина своя причёска, выражение лица и уникальная форма ушных раковин.',
+                fact: 'Бронзовые мечи, найденные в руках воинов, были покрыты слоем оксида хрома и сохранили остроту спустя 2200 лет.',
+                quiz: {
+                    question: 'Какая особенность организации производства статуй Терракотовой армии объясняет сочетание массовости и неповторимости образов?',
+                    options: ['Модульная сборка из стандартизированных элементов (туловищ, рук, форм) с индивидуальной ручной доработкой лиц и причёсок', 'Полная лепка каждой статуи от нуля одним мастером без использования форм', 'Отливка статуй в цельных разборных формах с последующей шлифовкой на токарном станке'],
+                    correctIndex: 0,
+                    explanation: 'Мастера использовали модульный подход и шаблоны для базовых объёмов, но лица, бороды и детали дорабатывали вручную.'
+                }
+            },
+            {
+                id: 'taj-mahal',
+                title: 'Тадж-Махал',
+                country: 'Индия (Агра)',
+                region: 'asia',
+                regionLabel: 'Южная Азия',
+                era: '1632–1653 гг.',
+                lat: 27.175,
+                lng: 78.042,
+                icon: '🕌',
+                color: '#f8fafc',
+                artTheme: 'taj-mahal',
+                hint: 'Намёк: подумай о векторе падения высокой башни, если основание слегка сдвинется в сейсмической зоне.',
+                description: 'Мавзолей-мечеть из полупрозрачного белого мрамора, возведённый падишахом Шах-Джаханом на берегу реки Джамна в память о жене Мумтаз-Махал.',
+                mystery: 'Четыре минарета вокруг усыпальницы построены с лёгким наклоном наружу — в случае землетрясения они упадут в сторону от центрального купола, не повредив его.',
+                fact: 'Белый мрамор меняет оттенок в течение дня: на рассвете он розовый, днём ослепительно белый, а при луне — серебристо-голубой.',
+                quiz: {
+                    question: 'Помимо внешнего наклона минаретов, какой ещё конструктивный приём применялся в куполах могольской архитектуры вроде Тадж-Махала?',
+                    options: ['Двойной купол (внутренний более приземистый свод и высокий внешний купол), позволяющий сочетать пропорции интерьера и силуэта', 'Подвесной железный каркас, разгружающий барабан от бокового распора', 'Полые глиняные амфоры, вмурованные в кладку для снижения веса свода за счёт вакуума'],
+                    correctIndex: 0,
+                    explanation: 'Двойная оболочка купола давала нужную высоту снаружи при соразмерном пространстве внутри зала.'
+                }
+            },
+            {
+                id: 'angkor-wat',
+                title: 'Храмовый комплекс Ангкор-Ват',
+                country: 'Камбоджа',
+                region: 'asia',
+                regionLabel: 'Юго-Восточная Азия',
+                era: 'XII век н.э.',
+                lat: 13.412,
+                lng: 103.867,
+                icon: '🛕',
+                color: '#10b981',
+                artTheme: 'pagoda',
+                hint: 'Намёк: ключевой момент наступает дважды в год, когда день почти равен ночи.',
+                description: 'Гигантский индуистский, а затем буддийский храмовый комплекс эпохи Кхмерской империи, символизирующий священную гору Меру.',
+                mystery: 'В дни весеннего и осеннего равноденствия восходящее солнце встаёт строго над центральной башней Ангкор-Вата, если смотреть с западного входа.',
+                fact: 'При строительстве комплекса было использовано больше камня, чем при возведении всех египетских пирамид вместе взятых.',
+                quiz: {
+                    question: 'Почему главный вход и ось обзора центральной башни Ангкор-Вата ориентированы на запад, что нетипично для большинства индуистских храмов?',
+                    options: ['Западная ориентация связывается исследователями с погребально-поминальным аспектом комплекса и культом Вишну', 'Строители ориентировались исключительно на направление муссонного ветра с Сиамского залива', 'Восточная сторона комплекса была полностью занята королевскими конюшнями'],
+                    correctIndex: 0,
+                    explanation: 'В индуистской символике запад ассоциируется с Вишну и заупокойным/мемориальным значением, что отразилось в планировке Ангкор-Вата.'
+                }
+            },
+            {
+                id: 'himeji',
+                title: 'Замок Белой Цапли (Химэдзи)',
+                country: 'Япония',
+                region: 'asia',
+                regionLabel: 'Восточная Азия',
+                era: '1601–1609 гг.',
+                lat: 34.839,
+                lng: 134.694,
+                icon: '🏯',
+                color: '#f472b6',
+                artTheme: 'pagoda',
+                hint: 'Намёк: путь к цитадели заставляет наступающих долго петлять под перекрёстным огнём.',
+                description: 'Самый знаменитый и идеально сохранившийся самурайский замок Японии, получивший имя за белоснежные стены, напоминающие взлетающую цаплю.',
+                mystery: 'Дорога к главной башне представляет собой запутанный спиральный лабиринт с тупиками, из-за которого вражеские отряды ходили кругами под обстрелом.',
+                fact: 'Замок пережил Вторую мировую войну и разрушительное землетрясение в Кобе 1995 года без единой серьёзной трещины.',
+                quiz: {
+                    question: 'Какой материал отделки стен и какой приём защиты от огня и непогоды использовались в замке Химэдзи?',
+                    options: ['Известковая штукатурка сикуи поверх глиняной обмазки и деревянного каркаса, повышающая огнестойкость и влагозащиту', 'Сплошная облицовка полированным белым мрамором без деревянных несущих стоек', 'Свинцовые пластины, прибитые поверх рисовых циновок'],
+                    correctIndex: 0,
+                    explanation: 'Толстый слой известковой штукатурки сикуи защищал древесину и глину от влаги и искр при осаде.'
+                }
+            },
+            {
+                id: 'bagan',
+                title: 'Древний город Баган',
+                country: 'Мьянма',
+                region: 'asia',
+                regionLabel: 'Юго-Восточная Азия',
+                era: 'IX–XIII вв. н.э.',
+                lat: 21.171,
+                lng: 94.858,
+                icon: '🕌',
+                color: '#fb923c',
+                artTheme: 'pagoda',
+                hint: 'Намёк: из тысяч храмов, построенных в эпоху расцвета, уцелела лишь примерно пятая часть.',
+                description: 'Столица древнего Паганского царства, на территории которой сохранилось более 2200 буддийских пагод, храмов и монастырей.',
+                mystery: 'В период расцвета здесь насчитывалось свыше 10 000 культовых построек — по одной на каждого жителя столицы.',
+                fact: 'Самая высокая ступа Багана — храм Татбинью — достигает 61 метра в высоту.',
+                quiz: {
+                    question: 'Какой характерный строительный приём широко применялся в кирпичных сводах и арках храмов Багана в XI–XIII веках?',
+                    options: ['Радиальная и клинчатая кирпичная кладка в сочетании с ложными сводами и перекрытиями из плит', 'Монолитное литьё из пуццоланового бетона с железной арматурой', 'Сборные гранитные купола на свинцовых шарнирах'],
+                    correctIndex: 0,
+                    explanation: 'В Багане мастера виртуозно сочетали обожжённый кирпич, известковый раствор, клинчатые арки и ступенчатые перекрытия.'
+                }
+            },
+            {
+                id: 'colosseum',
+                title: 'Колизей (Амфитеатр Флавиев)',
+                country: 'Италия (Рим)',
+                region: 'europe',
+                regionLabel: 'Европа',
+                era: '72–80 гг. н.э.',
+                lat: 41.89,
+                lng: 12.492,
+                icon: '🏛️',
+                color: '#f59e0b',
+                artTheme: 'colosseum',
+                hint: 'Намёк: арену приходилось герметизировать, чтобы вода не уходила в подземные помещения.',
+                description: 'Величайший амфитеатр античного мира в центре Рима, вмещавший до 50 000 зрителей.',
+                mystery: 'В первые годы после открытия арену Колизея заполняли водой для проведения навмахий — грандиозных постановочных морских сражений на кораблях.',
+                fact: 'От палящего солнца зрителей защищал веларий — огромный парусиновый тент, который натягивали матросы римского флота.',
+                quiz: {
+                    question: 'Какая связь существует между ранними навмахиями и появлением сложной сети подземных галерей (гипогея) под ареной Колизея?',
+                    options: ['Постоянный деревянный пол арены и подземные шахты/лебёдки для подъёма декораций и животных заменили практику затопления арены', 'Гипогей изначально строился как гигантский резервуар для хранения морской воды под трибунами', 'Подземные галереи прорыли в Средние века для добычи травертина'],
+                    correctIndex: 0,
+                    explanation: 'Развитие стационарного гипогея с подъёмниками и люками сделало регулярное затопление арены непрактичным.'
+                }
+            },
+            {
+                id: 'parthenon',
+                title: 'Афинский Акрополь и Парфенон',
+                country: 'Греция (Афины)',
+                region: 'europe',
+                regionLabel: 'Европа',
+                era: '447–432 гг. до н.э.',
+                lat: 37.971,
+                lng: 23.726,
+                icon: '🏛️',
+                color: '#38bdf8',
+                artTheme: 'parthenon',
+                hint: 'Намёк: длинная прямая линия на большом расстоянии кажется человеку провисающей книзу.',
+                description: 'Главный храм древних Афин, посвящённый богине Афине Парфенос и ставший эталоном классической греческой архитектуры.',
+                mystery: 'Архитекторы Иктин и Калликрат использовали «курватуру»: ступени основания слегка изогнуты вверх, а колонны сужаются кверху, чтобы издалека здание казалось идеально ровным.',
+                fact: 'В древности мраморный Парфенон был ярко раскрашен синей, красной и золотой краской.',
+                quiz: {
+                    question: 'Что именно объединяет в Парфеноне кривизну стилобата, лёгкий наклон угловых колонн внутрь и энтазис (утонение ствола кверху)?',
+                    options: ['Система оптических и тектонических корректировок, компенсирующая зрительные искажения и подчёркивающая устойчивость ордера', 'Способ компенсировать тепловое расширение пентелийского мрамора летом', 'Требование акустики для усиления голоса жрецов в открытом портике'],
+                    correctIndex: 0,
+                    explanation: 'Греческие зодчие применяли тонкие отклонения от строгой геометрии, чтобы постройка воспринималась гармоничной и устойчивой.'
+                }
+            },
+            {
+                id: 'antikythera',
+                title: 'Антикитерский механизм',
+                country: 'Греция (о. Антикитера)',
+                region: 'europe',
+                regionLabel: 'Европа',
+                era: 'II–I вв. до н.э.',
+                lat: 35.868,
+                lng: 23.311,
+                icon: '⚙️',
+                color: '#a855f7',
+                artTheme: 'parthenon',
+                hint: 'Намёк: внутри были шкалы метонова цикла, лунных фаз и даже цикла панафинейских/олимпийских игр.',
+                description: 'Древнегреческое механическое устройство, поднятое ныряльщиками с затонувшего античного корабля в 1901 году.',
+                mystery: 'Устройство считается первым в мире аналоговым компьютером: оно вычисляло движение Солнца, Луны, фазы затмений и даты Олимпийских игр.',
+                fact: 'Сложность дифференциальных передач механизма на 1400 лет опередила европейские часовые технологии.',
+                quiz: {
+                    question: 'Какой астрономический цикл лежал в основе зубчатых передач механизма для согласования солнечного и лунного календарей?',
+                    options: ['Метонов цикл (19 тропических лет ≈ 235 синодическим месяцам) и связанный с ним сарос для затмений', 'Сидерический период обращения Марса (687 земных суток)', 'Цикл прецессии земной оси (около 25 800 лет)'],
+                    correctIndex: 0,
+                    explanation: 'В механизме использовались шестерни с зубьями, реализующие метонов цикл (19 лет) и циклы затмений.'
+                }
+            },
+            {
+                id: 'stonehenge',
+                title: 'Мегалиты Стоунхенджа',
+                country: 'Великобритания (Уилтшир)',
+                region: 'europe',
+                regionLabel: 'Европа',
+                era: '3000–2000 гг. до н.э.',
+                lat: 51.178,
+                lng: -1.826,
+                icon: '🪨',
+                color: '#94a3b8',
+                artTheme: 'megaliths',
+                hint: 'Намёк: сравни происхождение больших сарсеновых глыб и более лёгких «голубых камней».',
+                description: 'Знаменитое кольцевое мегалитическое сооружение на Солсберийской равнине из многотонных сарсеновых глыб и «голубых камней».',
+                mystery: 'Меньшие «голубые камни» весом до 4 тонн были доставлены за 225 километров из холмов Пресели в Уэльсе без использования колеса.',
+                fact: 'Главная ось Стоунхенджа точно указывает на точку восхода солнца в день летнего солнцестояния.',
+                quiz: {
+                    question: 'Какой тип соединения применялся на вершинах вертикальных стоек и перемычек трилитов Стоунхенджа?',
+                    options: ['Шипы и пазы (а также торцевые пазы на перемычках), фиксирующие блоки от горизонтального сдвига', 'Свинцовые скобы, залитые в высверленные каналы', 'Клиновые деревянные распорки, расклиниваемые при намокании'],
+                    correctIndex: 0,
+                    explanation: 'На верхних торцах стоек сохранились каменные выступы-шипы, входившие в углубления перемычек.'
+                }
+            },
+            {
+                id: 'sagrada-familia',
+                title: 'Храм Саграда Фамилия',
+                country: 'Испания (Барселона)',
+                region: 'europe',
+                regionLabel: 'Европа',
+                era: 'С 1882 года по наши дни',
+                lat: 41.403,
+                lng: 2.174,
+                icon: '⛪',
+                color: '#ec4899',
+                artTheme: 'cathedral',
+                hint: 'Намёк: гравитация сама выстраивает кривую подвешенной нити в форме, обратной арке.',
+                description: 'Грандиозный искупительный храм Святого Семейства в Барселоне — главный шедевр архитектора Антонио Гауди.',
+                mystery: 'Чтобы вычислить идеальную геометрию наклонных колонн без компьютеров, Гауди строил перевёрнутые макеты из цепочек и мешочков с грузом, фотографировал их и переворачивал снимок.',
+                fact: 'Внутренние колонны храма разветвляются под потолком подобно кронам деревьев в каменном лесу.',
+                quiz: {
+                    question: 'Почему в конструкции нефа Саграда Фамилия Гауди отказался от классических внешних контрфорсов в пользу наклонных разветвлённых колонн?',
+                    options: ['Наклон колонн задаётся по направлению равнодействующей нагрузок, переводя распор преимущественно в сжатие внутри объёма', 'Потому что городские нормы запрещали выступающие конструкции за линию фасада', 'Потому что своды выполнены из лёгкого перфорированного алюминия'],
+                    correctIndex: 0,
+                    explanation: 'Наклонные колонны и ветвления направляют усилия сжатия вдоль осей опор, уменьшая потребность в массивных внешних контрфорсах.'
+                }
+            },
+            {
+                id: 'giza-pyramids',
+                title: 'Великие пирамиды Гизы и Сфинкс',
+                country: 'Египет',
+                region: 'africa',
+                regionLabel: 'Африка и Бл. Восток',
+                era: 'Около 2560 г. до н.э.',
+                lat: 29.979,
+                lng: 31.134,
+                icon: '🔺',
+                color: '#f59e0b',
+                artTheme: 'pyramids',
+                hint: 'Намёк: обратите внимание на устройство внутренних проходов и сводов над главной галереей.',
+                description: 'Единственное сохранившееся до наших дней чудо света из античного списка — комплекс пирамид фараонов Хеопса, Хефрена и Микерина.',
+                mystery: 'С воздуха в дни равноденствия видно, что пирамида Хеопса на самом деле восьмигранная — каждая из четырёх её сторон слегка вогнута внутрь по центру.',
+                fact: 'Более 3800 лет пирамида Хеопса (146,6 м) оставалась самым высоким сооружением на планете.',
+                quiz: {
+                    question: 'В чём состоит особенность «Большой галереи» внутри пирамиды Хеопса, отличающая её от обычных коридоров?',
+                    options: ['Ступенчатый (консольный) свод из семи нависающих друг над другом рядов каменных блоков и боковые пазы в стенах', 'Винтовая рамповая галерея, поднимающаяся по внешнему периметру ядра пирамиды', 'Цилиндрический свод из обожжённого кирпича на гипсовом растворе'],
+                    correctIndex: 0,
+                    explanation: 'Большая галерея перекрыта ступенчатым нависающим сводом, перераспределяющим нагрузку вышележащей массы камня.'
+                }
+            },
+            {
+                id: 'petra',
+                title: 'Скальный город Петра',
+                country: 'Иордания',
+                region: 'africa',
+                regionLabel: 'Африка и Бл. Восток',
+                era: 'IV в. до н.э. — I в. н.э.',
+                lat: 30.328,
+                lng: 35.444,
+                icon: '🏜️',
+                color: '#f97316',
+                artTheme: 'petra',
+                hint: 'Намёк: внезапные паводки в ущельях могли быть и угрозой, и источником спасительной влаги.',
+                description: 'Древняя столица Набатейского царства, высеченная прямо в отвесных скалах из красного песчаника в узком каньоне Сик.',
+                mystery: 'В безводной пустыне жители Петры создали сеть керамических водопроводов, дамб и цистерн, способных собирать и хранить воду для 30 000 человек.',
+                fact: 'Знаменитый фасад Эль-Хазне («Сокровищница») высотой 40 метров высечен сверху вниз из единого скального массива.',
+                quiz: {
+                    question: 'Какую двойную функцию выполняла гидротехническая система набатеев в ущелье Сик и вокруг Петры?',
+                    options: ['Защищала от внезапных селей/паводков и накапливала воду в закрытых резервуарах для засушливых периодов', 'Охлаждала скальные фасады за счёт постоянного фонтанирования', 'Обеспечивала работу водяных мельниц на протяжении всего года'],
+                    correctIndex: 0,
+                    explanation: 'Инженеры Петры отводили паводковые потоки и запасали воду, предотвращая разрушения и обеспечивая город в засуху.'
+                }
+            },
+            {
+                id: 'gobekli-tepe',
+                title: 'Храмовый комплекс Гёбекли-Тепе',
+                country: 'Турция (Шанлыурфа)',
+                region: 'africa',
+                regionLabel: 'Африка и Бл. Восток',
+                era: 'Около 9500 г. до н.э.',
+                lat: 37.223,
+                lng: 38.922,
+                icon: '🗿',
+                color: '#eab308',
+                artTheme: 'megaliths',
+                hint: 'Намёк: датировка сдвинула хронологию монументального строительства далеко в докерамический неолит.',
+                description: 'Древнейший из известных мегалитических храмовых комплексов мира с Т-образными известняковыми колоннами, украшенными рельефами животных.',
+                mystery: 'Гёбекли-Тепе построили охотники-собиратели ещё до появления керамики, металлургии и письменности, а затем по неизвестной причине намеренно засыпали землёй.',
+                fact: 'Вес самых крупных монолитных колонн комплекса достигает 16–20 тонн.',
+                quiz: {
+                    question: 'Какая деталь планировки и стратиграфии Гёбекли-Тепе ставит перед археологами сложные вопросы о его назначении?',
+                    options: ['Наличие жилых/хозяйственных следов поблизости и многократная засыпка/перестройка монументальных кругов в древности', 'Наличие медных оросительных каналов и клинописных архивов внутри центральных колонн', 'Использование обожжённых глиняных кирпичей с клеймами правителей'],
+                    correctIndex: 0,
+                    explanation: 'Исследователи обсуждают соотношение ритуальных функций, бытовой активности и причины целенаправленной засыпки сооружений.'
+                }
+            },
+            {
+                id: 'lalibela',
+                title: 'Скальные церкви Лалибэлы',
+                country: 'Эфиопия',
+                region: 'africa',
+                regionLabel: 'Африка и Бл. Восток',
+                era: 'XII–XIII вв. н.э.',
+                lat: 12.031,
+                lng: 39.041,
+                icon: '⛪',
+                color: '#f43f5e',
+                artTheme: 'petra',
+                hint: 'Намёк: сначала каменотёсы прорезали глубокий ров в скале, оставив внутри массив породы.',
+                description: 'Одиннадцать средневековых монолитных церквей, полностью высеченных в толще красного вулканического туфа ниже уровня земли.',
+                mystery: 'Церковь Святого Георгия имеет форму идеального креста, вырубленного в скальном колодце глубиной 12 метров так, что её крыша находится вровень с поверхностью земли.',
+                fact: 'Все 11 храмов соединены между собой подземными траншеями, тоннелями и дренажными каналами.',
+                quiz: {
+                    question: 'Почему при создании монолитных церквей в Лалибэле критически важным было продумывание водоотвода и дренажных каналов?',
+                    options: ['Храмы углублены в скальные котлованы, поэтому дождевая вода могла бы затапливать дворы и разрушать пористый туф', 'Внутри храмов располагались подземные купальни с проточной водой', 'Дренажные каналы использовались для доставки каменных блоков к выходу'],
+                    correctIndex: 0,
+                    explanation: 'Поскольку храмы находятся ниже уровня окружающего грунта, система канав и водоотводов защищала их от скопления воды.'
+                }
+            },
+            {
+                id: 'machu-picchu',
+                title: 'Цитадель инков Мачу-Пикчу',
+                country: 'Перу (Анды)',
+                region: 'america',
+                regionLabel: 'Америка',
+                era: 'Около 1450 г. н.э.',
+                lat: -13.163,
+                lng: -72.545,
+                icon: '🏔️',
+                color: '#10b981',
+                artTheme: 'canyon',
+                hint: 'Намёк: подумай о том, как устроена засыпка за каменными стенами террас на крутых склонах.',
+                description: 'Высокогорный город-святилище империи инков на высоте 2430 метров в перуанских Андах над долиной реки Урубамба.',
+                mystery: 'В зоне высокой сейсмичности полигональная кладка инков без раствора работает как амортизатор: во время подземных толчков камни «танцуют» и возвращаются на место.',
+                fact: 'Испанские конкистадоры так и не добрались до Мачу-Пикчу; миру город открыл исследователь Хайрам Бингем в 1911 году.',
+                quiz: {
+                    question: 'За счёт чего сельскохозяйственные террасы Мачу-Пикчу предотвращали оползни на крутых горных склонах во время ливней?',
+                    options: ['Многослойной дренажной засыпки (крупный щебень, гравий, песок и плодородный грунт) за подпорными стенами', 'Глубоких свай из тропической пальмы, вбитых в базальтовое основание', 'Бетонных контрфорсов с медными водоспусками'],
+                    correctIndex: 0,
+                    explanation: 'Слоистый дренаж пропускал лишнюю влагу и снижал гидростатическое давление на каменные подпорные стены.'
+                }
+            },
+            {
+                id: 'nazca-lines',
+                title: 'Геоглифы и линии Наски',
+                country: 'Перу (пустыня Наска)',
+                region: 'america',
+                regionLabel: 'Америка',
+                era: '500 г. до н.э. — 500 г. н.э.',
+                lat: -14.739,
+                lng: -75.13,
+                icon: '🦅',
+                color: '#f59e0b',
+                artTheme: 'pyramids',
+                hint: 'Намёк: важен контраст между тёмной поверхностной коркой и светлым грунтом под ней.',
+                description: 'Сотни гигантских геометрических линий и около 70 фигур животных и растений, нанесённых на поверхность каменистого плато Наска.',
+                mystery: 'Рисунки созданы путём снятия верхнего тёмного слоя гальки до светлого грунта. Благодаря отсутствию дождей и ветров в пустыне линии сохраняются уже два тысячелетия.',
+                fact: 'Размах крыльев геоглифа «Кондор» превышает 130 метров, а длина некоторых прямых полос достигает 8 километров.',
+                quiz: {
+                    question: 'Какую гипотезу о назначении части прямых линий и трапеций Наски поддерживают многие современные геоархеологи и гидрологи?',
+                    options: ['Связь с ритуальными шествиями, астрономическими наблюдениями и поисками/распределением подземных водоносных горизонтов', 'Разметку взлётно-посадочных полос для лёгких судов', 'Систему оросительных каналов с каменной облицовкой'],
+                    correctIndex: 0,
+                    explanation: 'Многие линии связаны с ритуальными маршрутами и локальными гидрогеологическими особенностями предгорий Анд.'
+                }
+            },
+            {
+                id: 'chichen-itza',
+                title: 'Пирамида Кукулькана (Чичен-Ица)',
+                country: 'Мексика (Юкатан)',
+                region: 'america',
+                regionLabel: 'Америка',
+                era: 'IX–XII вв. н.э.',
+                lat: 20.684,
+                lng: -88.567,
+                icon: '🐍',
+                color: '#22c55e',
+                artTheme: 'pyramids',
+                hint: 'Намёк: георадарные и археологические исследования выявили то, что скрыто внутри и под массивом.',
+                description: 'Священный город цивилизации майя и тольтеков на полуострове Юкатан с девятиступенчатой пирамидой Эль-Кастильо.',
+                mystery: 'Каждая из четырёх лестниц пирамиды имеет 91 ступень, что вместе с верхней платформой даёт 365 — число дней в солнечном году.',
+                fact: 'Если хлопнуть в ладоши перед северной лестницей, эхо от ступеней превращается в звук, напоминающий крик священной птицы кетцаль.',
+                quiz: {
+                    question: 'Какая особенность внутренней структуры пирамиды Кукулькана была выявлена археологами и геофизиками?',
+                    options: ['Наличие более ранней внутренней пирамиды-структуры и карстового сенота (подземной полости) под массивом памятника', 'Сквозной подземный тоннель, соединяющий вершину с берегом Карибского моря', 'Полые медные резонаторы внутри каждой из девяти ступенчатых террас'],
+                    correctIndex: 0,
+                    explanation: 'Внутри Эль-Кастильо скрыта ранняя пирамида, а под основанием выявлена карстовая полость/сенот.'
+                }
+            },
+            {
+                id: 'easter-island-moai',
+                title: 'Статуи Моаи (Остров Пасхи)',
+                country: 'Чили (Рапа-Нуи)',
+                region: 'oceania',
+                regionLabel: 'Океания и Антарктида',
+                era: 'XIII–XVI вв. н.э.',
+                lat: -27.112,
+                lng: -109.349,
+                icon: '🗿',
+                color: '#a855f7',
+                artTheme: 'moai',
+                hint: 'Намёк: обрати внимание на различие вулканических пород в разных каменоломнях острова.',
+                description: 'Более 900 монолитных каменных статуй на одном из самых удалённых обитаемых островов планеты в Тихом океане.',
+                mystery: 'Учёные доказали, что многотонных истуканов можно было перемещать вертикально, раскачивая их с боку на бок тремя группами людей с канатами — словно холодильник.',
+                fact: 'Почти все статуи моаи установлены спиной к океану и смотрят вглубь острова, оберегая поселения своих потомков.',
+                quiz: {
+                    question: 'Из какой породы изготовлено подавляющее большинство статуй моаи и откуда брали материал для головных цилиндров «пукао»?',
+                    options: ['Моаи — из вулканического туфа Рано-Рараку, а пукао — из красного шлака каменоломни Пуна-Пау', 'Моаи — из кораллового известняка, а пукао — из обсидиана', 'Моаи — из базальта, а пукао — из пемзы со дна лагуны'],
+                    correctIndex: 0,
+                    explanation: 'Основная масса статуй вырезана из спрессованного вулканического туфа Рано-Рараку, а цилиндры пукао — из красного шлака Пуна-Пау.'
+                }
+            },
+            {
+                id: 'uluru',
+                title: 'Священная скала Улуру',
+                country: 'Австралия',
+                region: 'oceania',
+                regionLabel: 'Океания и Антарктида',
+                era: 'Около 550 млн лет',
+                lat: -25.344,
+                lng: 131.036,
+                icon: '🪨',
+                color: '#ea580c',
+                artTheme: 'canyon',
+                hint: 'Намёк: красная окраска песчаника связана с химической реакцией соединений железа с кислородом.',
+                description: 'Гигантский овальный монолит из красного аркозового песчаника высотой 348 метров в самом сердце австралийской пустыни.',
+                mystery: 'Видимая над пустыней часть Улуру — лишь верхушка гигантского подземного пласта породы, уходящего вглубь земной коры почти на 6 километров.',
+                fact: 'Улуру является священным местом для коренного народа анангу, в её пещерах сохранились древние наскальные росписи.',
+                quiz: {
+                    question: 'Почему свежий скол песчаника Улуру имеет серый цвет, тогда как поверхность выглядит ярко-рыжей или красной?',
+                    options: ['Железосодержащие минералы внутри породы не окислены до контакта с атмосферой и влагой на поверхности', 'На поверхности образуется лишайниковая корка красного цвета', 'Внутренний слой породы состоит из чистого кварцита без примесей железа'],
+                    correctIndex: 0,
+                    explanation: 'Свежий скол серый, поскольку соединения железа окисляются на поверхности под действием воздуха и влаги.'
+                }
+            },
+            {
+                id: 'lake-vostok',
+                title: 'Подлёдное озеро Восток',
+                country: 'Антарктида',
+                region: 'oceania',
+                regionLabel: 'Океания и Антарктида',
+                era: 'Изолировано около 15 млн лет',
+                lat: -77.466,
+                lng: 106.833,
+                icon: '❄️',
+                color: '#38bdf8',
+                artTheme: 'glacier',
+                hint: 'Намёк: ледяной панцирь над озером измеряется километрами.',
+                description: 'Крупнейшее подлёдное озеро Антарктиды длиной около 250 километров, открытое под российской антарктической станцией «Восток».',
+                mystery: 'Вода в озере остаётся жидкой при температуре −3 °C благодаря колоссальному давлению ледника сверху и геотермальному теплу земных недр.',
+                fact: 'Изучение озера Восток служит для учёных земным аналогом исследований подлёдных океанов спутников Юпитера и Сатурна (Европы и Энцелада).',
+                quiz: {
+                    question: 'Почему вода в подлёдном озере Восток не замерзает, несмотря на экстремально низкие температуры на поверхности Антарктиды?',
+                    options: ['Повышенное давление многокилометрового льда снижает температуру плавления, а геотермальный поток снизу компенсирует потери тепла', 'В воде озера содержится сверхвысокая концентрация поваренной соли, как в Мёртвом море', 'Под озером проходит активный поверхностный вулканический кратер'],
+                    correctIndex: 0,
+                    explanation: 'Давление ледникового щита понижает точку плавления льда, а тепло земных недр поддерживает водный слой в жидком состоянии.'
+                }
+            }
+        ];
+
+        // ============================================================================
+        // ГЕНЕРАТОР КАРТИН-ИЛЛЮСТРАЦИЙ И АРХЕОЛОГИЧЕСКИХ СХЕМ В КАРТОЧКЕ
+        // ============================================================================
+        let artworkBlueprintMode = false;
+
+        function renderArtifactArtwork(landmark) {
+            const canvas = document.getElementById('artifactArtworkCanvas');
+            if (!canvas || !landmark) return;
+            const rect = canvas.getBoundingClientRect();
+            const w = Math.max(320, Math.floor(rect.width || 420));
+            const h = Math.max(180, Math.floor(rect.height || 200));
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) return;
+
+            if (artworkBlueprintMode) {
+                ctx.fillStyle = '#061428';
+                ctx.fillRect(0, 0, w, h);
+
+                ctx.strokeStyle = 'rgba(56, 189, 248, 0.14)';
+                ctx.lineWidth = 1;
+                for (let x = 0; x < w; x += 18) {
+                    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+                }
+                for (let y = 0; y < h; y += 18) {
+                    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+                }
+
+                const cx = w / 2;
+                const cy = h / 2;
+                ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+                ctx.setLineDash([5, 4]);
+                [42, 68, 92].forEach(r => {
+                    ctx.beginPath();
+                    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+                    ctx.stroke();
+                });
+                ctx.setLineDash([]);
+
+                ctx.strokeStyle = 'rgba(245, 158, 11, 0.6)';
+                ctx.beginPath();
+                ctx.moveTo(cx - 115, cy); ctx.lineTo(cx + 115, cy);
+                ctx.moveTo(cx, cy - 82); ctx.lineTo(cx, cy + 82);
+                ctx.stroke();
+
+                ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+                ctx.beginPath();
+                ctx.arc(cx, cy, 34, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.strokeStyle = '#38bdf8';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+
+                ctx.font = '32px Inter, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(landmark.icon, cx, cy + 2);
+
+                ctx.fillStyle = '#38bdf8';
+                ctx.font = '600 10px monospace';
+                ctx.textAlign = 'left';
+                ctx.fillText(`SCAN // ID: ${landmark.id.toUpperCase()}`, 14, 46);
+                ctx.fillText(`LAT ${landmark.lat.toFixed(2)}° / LNG ${landmark.lng.toFixed(2)}°`, 14, 60);
+                ctx.textAlign = 'right';
+                ctx.fillStyle = '#fbbf24';
+                ctx.fillText(`CHRONOS-7 ARCHIVE`, w - 14, 46);
+                ctx.fillText(`${landmark.era}`, w - 14, 60);
+                return;
+            }
+
+            const skyGrad = ctx.createLinearGradient(0, 0, 0, h);
+            if (landmark.region === 'africa' || landmark.artTheme === 'white-cliffs' || landmark.artTheme === 'petra') {
+                skyGrad.addColorStop(0, '#1e1b4b');
+                skyGrad.addColorStop(0.52, '#9a3412');
+                skyGrad.addColorStop(1, '#f59e0b');
+            } else if (landmark.artTheme === 'glacier') {
+                skyGrad.addColorStop(0, '#020617');
+                skyGrad.addColorStop(0.55, '#0369a1');
+                skyGrad.addColorStop(1, '#bae6fd');
+            } else {
+                skyGrad.addColorStop(0, '#090d1f');
+                skyGrad.addColorStop(0.58, '#1e3a8a');
+                skyGrad.addColorStop(1, '#d97706');
+            }
+            ctx.fillStyle = skyGrad;
+            ctx.fillRect(0, 0, w, h);
+
+            const sunX = w * 0.72;
+            const sunY = h * 0.34;
+            const sunGlow = ctx.createRadialGradient(sunX, sunY, 4, sunX, sunY, 68);
+            sunGlow.addColorStop(0, 'rgba(254, 243, 199, 0.95)');
+            sunGlow.addColorStop(0.35, 'rgba(251, 191, 36, 0.45)');
+            sunGlow.addColorStop(1, 'rgba(251, 191, 36, 0)');
+            ctx.fillStyle = sunGlow;
+            ctx.beginPath();
+            ctx.arc(sunX, sunY, 68, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.45)';
+            ctx.beginPath();
+            ctx.moveTo(0, h);
+            ctx.lineTo(0, h * 0.66);
+            ctx.lineTo(w * 0.22, h * 0.48);
+            ctx.lineTo(w * 0.48, h * 0.64);
+            ctx.lineTo(w * 0.76, h * 0.44);
+            ctx.lineTo(w, h * 0.62);
+            ctx.lineTo(w, h);
+            ctx.closePath();
+            ctx.fill();
+
+            ctx.fillStyle = '#090d16';
+            const baseY = h * 0.82;
+            if (landmark.artTheme === 'pyramids') {
+                ctx.beginPath();
+                ctx.moveTo(w * 0.16, baseY); ctx.lineTo(w * 0.36, h * 0.34); ctx.lineTo(w * 0.56, baseY);
+                ctx.moveTo(w * 0.46, baseY); ctx.lineTo(w * 0.62, h * 0.44); ctx.lineTo(w * 0.78, baseY);
+                ctx.fill();
+            } else if (landmark.artTheme === 'colosseum' || landmark.artTheme === 'parthenon') {
+                ctx.fillRect(w * 0.22, h * 0.46, w * 0.56, baseY - h * 0.46);
+                ctx.fillStyle = '#f59e0b';
+                for (let i = 0; i < 7; i++) {
+                    ctx.fillRect(w * 0.25 + i * (w * 0.075), h * 0.52, 8, baseY - h * 0.54);
+                }
+                ctx.fillStyle = '#090d16';
+            } else if (landmark.artTheme === 'moai' || landmark.artTheme === 'megaliths') {
+                [0.28, 0.46, 0.65].forEach((pos, idx) => {
+                    const mh = 54 + idx * 10;
+                    ctx.fillRect(w * pos - 14, baseY - mh, 28, mh);
+                });
+            } else if (landmark.artTheme === 'pagoda' || landmark.artTheme === 'taj-mahal' || landmark.artTheme === 'cathedral') {
+                ctx.beginPath();
+                ctx.arc(w * 0.5, h * 0.54, 34, Math.PI, 0);
+                ctx.fillRect(w * 0.32, h * 0.54, w * 0.36, baseY - h * 0.54);
+                ctx.fillRect(w * 0.24, h * 0.40, 10, baseY - h * 0.40);
+                ctx.fillRect(w * 0.74, h * 0.40, 10, baseY - h * 0.40);
+                ctx.fill();
+            } else {
+                ctx.beginPath();
+                ctx.moveTo(w * 0.14, baseY);
+                ctx.lineTo(w * 0.34, h * 0.38);
+                ctx.lineTo(w * 0.50, h * 0.52);
+                ctx.lineTo(w * 0.68, h * 0.35);
+                ctx.lineTo(w * 0.86, baseY);
+                ctx.closePath();
+                ctx.fill();
+            }
+
+            ctx.fillStyle = '#050811';
+            ctx.fillRect(0, baseY, w, h - baseY);
+
+            const badgeX = w * 0.5;
+            const badgeY = h * 0.52;
+            ctx.fillStyle = 'rgba(9, 14, 28, 0.82)';
+            ctx.beginPath();
+            ctx.arc(badgeX, badgeY, 30, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = landmark.color;
+            ctx.stroke();
+
+            ctx.font = '28px Inter, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(landmark.icon, badgeX, badgeY + 2);
+        }
+
+        // ============================================================================
+        // ФОТОРЕАЛИСТИЧНАЯ ПРОЦЕДУРНАЯ ТЕКСТУРА ПЛАНЕТЫ ЗЕМЛЯ (ОПТИМИЗИРОВАННАЯ)
+        // ============================================================================
+        function createPhotorealisticEarthTextures() {
+            const width = 1024;
+            const height = 512;
+
+            const colorCanvas = document.createElement('canvas');
+            colorCanvas.width = width;
+            colorCanvas.height = height;
+            const ctx = colorCanvas.getContext('2d');
+
+            const bumpCanvas = document.createElement('canvas');
+            bumpCanvas.width = width;
+            bumpCanvas.height = height;
+            const bctx = bumpCanvas.getContext('2d');
+
+            const specCanvas = document.createElement('canvas');
+            specCanvas.width = width;
+            specCanvas.height = height;
+            const sctx = specCanvas.getContext('2d');
+
+            const oceanGrad = ctx.createLinearGradient(0, 0, 0, height);
+            oceanGrad.addColorStop(0, '#0c2d4d');
+            oceanGrad.addColorStop(0.2, '#083358');
+            oceanGrad.addColorStop(0.5, '#0b4675');
+            oceanGrad.addColorStop(0.8, '#083358');
+            oceanGrad.addColorStop(1, '#0c2d4d');
+            ctx.fillStyle = oceanGrad;
+            ctx.fillRect(0, 0, width, height);
+
+            sctx.fillStyle = '#888888';
+            sctx.fillRect(0, 0, width, height);
+
+            bctx.fillStyle = '#080808';
+            bctx.fillRect(0, 0, width, height);
+
+            const toXY = (lat, lng) => [
+                ((lng + 180) / 360) * width,
+                ((90 - lat) / 180) * height
+            ];
+
+            const continents = [
+                {
+                    color: '#2d5a36', desert: [32, -112],
+                    pts: [[71,-156],[70,-140],[69,-133],[72,-125],[74,-95],[70,-82],[62,-78],[60,-65],[52,-56],[45,-62],[41,-70],[35,-76],[25,-80],[30,-85],[29,-95],[21,-97],[18,-92],[21,-87],[15,-84],[9,-79],[8,-77],[14,-91],[19,-104],[23,-106],[31,-114],[24,-110],[33,-117],[38,-122],[48,-124],[58,-136],[61,-148],[55,-162],[60,-166],[66,-166]]
+                },
+                {
+                    color: '#e2e8f0', ice: true,
+                    pts: [[83,-35],[81,-18],[76,-19],[70,-22],[65,-38],[60,-44],[65,-52],[72,-55],[77,-68],[81,-60]]
+                },
+                {
+                    color: '#23532f', desert: [-22, -69],
+                    pts: [[12,-72],[10,-62],[5,-52],[0,-50],[-5,-35],[-13,-38],[-23,-42],[-33,-52],[-41,-63],[-52,-69],[-55,-67],[-53,-74],[-45,-74],[-33,-71],[-18,-71],[-5,-81],[2,-79],[9,-77]]
+                },
+                {
+                    color: '#325e39', desert: [25, 48],
+                    pts: [
+                        [36,-6],[43,-9],[48,-4],[51,2],[54,8],[58,10],[63,10],[70,20],[71,28],[68,38],[66,42],[69,55],[73,70],[76,105],[73,130],[70,160],[66,178],[60,164],[52,157],[54,140],[45,135],[38,128],[40,121],[35,120],[30,122],[23,116],[20,108],[12,109],[9,104],[13,100],[2,103],[6,99],[16,97],[22,91],[21,87],[14,80],[8,77],[15,74],[22,69],[25,62],[27,56],[30,48],[24,55],[15,52],[13,44],[21,39],[29,34],[32,35],[36,36],[36,28],[40,26],[41,29],[45,34],[46,31],[42,28],[38,24],[40,20],[45,14],[41,17],[38,15],[43,10],[43,5],[37,-1]
+                    ]
+                },
+                {
+                    color: '#3a6941',
+                    pts: [[58,-5],[57,-2],[53,0],[51,1],[50,-5],[53,-4],[55,-5]]
+                },
+                {
+                    color: '#3a6941',
+                    pts: [[45,142],[41,141],[36,140],[34,135],[32,130],[35,132],[39,139],[43,140]]
+                },
+                {
+                    color: '#4d6b37', desert: [23, 13],
+                    pts: [[36,-5],[37,10],[33,12],[31,20],[32,32],[28,34],[20,38],[12,44],[11,51],[2,45],[-5,39],[-15,40],[-25,35],[-34,26],[-34,18],[-28,16],[-17,12],[-6,12],[4,9],[6,2],[5,-7],[11,-16],[16,-17],[23,-16],[30,-10]]
+                },
+                {
+                    color: '#3a6941',
+                    pts: [[-12,49],[-16,50],[-25,47],[-25,44],[-17,44]]
+                },
+                {
+                    color: '#8f5b32', desert: [-25, 132],
+                    pts: [[-12,131],[-12,136],[-16,141],[-11,142],[-19,147],[-28,153],[-37,150],[-38,144],[-35,137],[-32,132],[-34,122],[-34,115],[-22,114],[-18,122],[-14,126]]
+                },
+                {
+                    color: '#3a6941',
+                    pts: [[-35,173],[-38,178],[-41,175],[-46,168],[-44,169],[-39,174]]
+                },
+                {
+                    color: '#235830',
+                    pts: [[5,96],[-5,105],[-3,102],[3,99]]
+                },
+                {
+                    color: '#235830',
+                    pts: [[6,116],[1,118],[-3,115],[-2,110],[3,112]]
+                },
+                {
+                    color: '#235830',
+                    pts: [[-1,132],[-5,141],[-10,150],[-6,147],[-2,138]]
+                },
+                {
+                    color: '#e2e8f0', ice: true,
+                    pts: [[-65,-60],[-70,-75],[-74,-110],[-76,-150],[-72,-175],[-70,170],[-67,140],[-66,100],[-68,70],[-69,35],[-70,0],[-73,-30],[-65,-58]]
+                }
+            ];
+
+            ctx.lineJoin = 'round';
+            ctx.lineCap = 'round';
+            continents.forEach(c => {
+                ctx.beginPath();
+                c.pts.forEach((p, idx) => {
+                    const [x, y] = toXY(p[0], p[1]);
+                    if (idx === 0) ctx.moveTo(x, y);
+                    else ctx.lineTo(x, y);
+                });
+                ctx.closePath();
+                ctx.lineWidth = 10;
+                ctx.strokeStyle = 'rgba(28, 134, 184, 0.5)';
+                ctx.stroke();
+            });
+
+            continents.forEach(c => {
+                ctx.beginPath();
+                bctx.beginPath();
+                sctx.beginPath();
+                c.pts.forEach((p, idx) => {
+                    const [x, y] = toXY(p[0], p[1]);
+                    if (idx === 0) {
+                        ctx.moveTo(x, y); bctx.moveTo(x, y); sctx.moveTo(x, y);
+                    } else {
+                        ctx.lineTo(x, y); bctx.lineTo(x, y); sctx.lineTo(x, y);
+                    }
+                });
+                ctx.closePath(); bctx.closePath(); sctx.closePath();
+
+                ctx.fillStyle = c.color;
+                ctx.fill();
+
+                bctx.fillStyle = c.ice ? '#b5b5b5' : '#787878';
+                bctx.fill();
+
+                sctx.fillStyle = c.ice ? '#353535' : '#121212';
+                sctx.fill();
+
+                if (c.desert && !c.ice) {
+                    const [dx, dy] = toXY(c.desert[0], c.desert[1]);
+                    const grad = ctx.createRadialGradient(dx, dy, 6, dx, dy, 95);
+                    grad.addColorStop(0, 'rgba(202, 154, 88, 0.9)');
+                    grad.addColorStop(0.65, 'rgba(170, 132, 76, 0.55)');
+                    grad.addColorStop(1, 'rgba(170, 132, 76, 0)');
+                    ctx.save();
+                    ctx.clip();
+                    ctx.fillStyle = grad;
+                    ctx.fillRect(0, 0, width, height);
+                    ctx.restore();
+                }
+            });
+
+            const mountains = [
+                { lat: 32, lng: 86, r: 48 },
+                { lat: 42, lng: 76, r: 28 },
+                { lat: 46, lng: 10, r: 20 },
+                { lat: -16, lng: -69, r: 42 },
+                { lat: 44, lng: -110, r: 38 },
+                { lat: 2, lng: 36, r: 24 }
+            ];
+            mountains.forEach(m => {
+                const [mx, my] = toXY(m.lat, m.lng);
+                const mg = ctx.createRadialGradient(mx, my, 2, mx, my, m.r);
+                mg.addColorStop(0, 'rgba(241, 245, 249, 0.82)');
+                mg.addColorStop(0.5, 'rgba(148, 128, 108, 0.55)');
+                mg.addColorStop(1, 'rgba(148, 128, 108, 0)');
+                ctx.fillStyle = mg;
+                ctx.beginPath();
+                ctx.arc(mx, my, m.r, 0, Math.PI * 2);
+                ctx.fill();
+
+                const bg = bctx.createRadialGradient(mx, my, 2, mx, my, m.r);
+                bg.addColorStop(0, '#ffffff');
+                bg.addColorStop(1, 'rgba(120,120,120,0)');
+                bctx.fillStyle = bg;
+                bctx.beginPath();
+                ctx.arc(mx, my, m.r, 0, Math.PI * 2);
+                bctx.fill();
+            });
+
+            const northPole = ctx.createLinearGradient(0, 0, 0, 38);
+            northPole.addColorStop(0, '#f8fafc');
+            northPole.addColorStop(0.75, 'rgba(226, 232, 240, 0.85)');
+            northPole.addColorStop(1, 'rgba(226, 232, 240, 0)');
+            ctx.fillStyle = northPole;
+            ctx.fillRect(0, 0, width, 38);
+
+            const cloudCanvas = document.createElement('canvas');
+            cloudCanvas.width = 512;
+            cloudCanvas.height = 256;
+            const cctx = cloudCanvas.getContext('2d');
+            let seed = 77;
+            const rand = () => {
+                seed = (seed * 16807) % 2147483647;
+                return (seed - 1) / 2147483646;
+            };
+            for (let i = 0; i < 140; i++) {
+                const cx = rand() * 512;
+                const cy = 22 + rand() * 212;
+                const rx = 14 + rand() * 44;
+                const ry = 4 + rand() * 10;
+                const alpha = 0.10 + rand() * 0.16;
+                const g = cctx.createRadialGradient(cx, cy, 1, cx, cy, rx);
+                g.addColorStop(0, `rgba(255,255,255,${alpha})`);
+                g.addColorStop(1, 'rgba(255,255,255,0)');
+                cctx.save();
+                cctx.translate(cx, cy);
+                cctx.rotate((rand() - 0.5) * 0.3);
+                cctx.scale(1, ry / rx);
+                cctx.fillStyle = g;
+                cctx.beginPath();
+                cctx.arc(0, 0, rx, 0, Math.PI * 2);
+                cctx.fill();
+                cctx.restore();
+            }
+
+            return {
+                mapTexture: new THREE.CanvasTexture(colorCanvas),
+                bumpTexture: new THREE.CanvasTexture(bumpCanvas),
+                specTexture: new THREE.CanvasTexture(specCanvas),
+                cloudTexture: new THREE.CanvasTexture(cloudCanvas)
+            };
+        }
+
+        // ============================================================================
+        // 3D-СЦЕНА И ОПТИМИЗАЦИЯ ПРОИЗВОДИТЕЛЬНОСТИ ДЛЯ СЛАБЫХ ПК
+        // ============================================================================
+        const QUALITY_PRESETS = {
+            low: {
+                label: 'Низкая',
+                pixelRatio: 1.0,
+                segments: 36,
+                clouds: false,
+                bump: false,
+                stars: 350
+            },
+            medium: {
+                label: 'Средняя',
+                pixelRatio: 1.25,
+                segments: 48,
+                clouds: true,
+                bump: true,
+                stars: 850
+            },
+            high: {
+                label: 'Высокая',
+                pixelRatio: 1.5,
+                segments: 64,
+                clouds: true,
+                bump: true,
+                stars: 1600
+            }
+        };
+
+        let currentQuality = 'medium';
+        const container = document.getElementById('globeContainer');
+        const scene = new THREE.Scene();
+
+        const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 500);
+        const INITIAL_CAMERA_DISTANCE = 14.5;
+        camera.position.set(0, 0, INITIAL_CAMERA_DISTANCE);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'low-power' });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, QUALITY_PRESETS[currentQuality].pixelRatio));
+        container.appendChild(renderer.domElement);
+
+        const ambientLight = new THREE.AmbientLight(0x3b4d6b, 1.35);
+        scene.add(ambientLight);
+
+        const sunLight = new THREE.DirectionalLight(0xffffff, 1.45);
+        sunLight.position.set(16, 8, 18);
+        scene.add(sunLight);
+
+        const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.5);
+        rimLight.position.set(-14, -6, -12);
+        scene.add(rimLight);
+
+        const earthGroup = new THREE.Group();
+        scene.add(earthGroup);
+
+        const EARTH_RADIUS = 4.6;
+        const { mapTexture, bumpTexture, specTexture, cloudTexture } = createPhotorealisticEarthTextures();
+
+        const earthMaterial = new THREE.MeshPhongMaterial({
+            map: mapTexture,
+            bumpMap: bumpTexture,
+            bumpScale: 0.06,
+            specularMap: specTexture,
+            specular: new THREE.Color(0x2b5876),
+            shininess: 22
+        });
+
+        const earthMesh = new THREE.Mesh(new THREE.SphereGeometry(EARTH_RADIUS, 48, 36), earthMaterial);
+        earthGroup.add(earthMesh);
+
+        const cloudMaterial = new THREE.MeshPhongMaterial({
+            map: cloudTexture,
+            transparent: true,
+            opacity: 0.68,
+            depthWrite: false
+        });
+        const cloudMesh = new THREE.Mesh(new THREE.SphereGeometry(EARTH_RADIUS * 1.012, 40, 30), cloudMaterial);
+        earthGroup.add(cloudMesh);
+
+        const atmosphereMesh = new THREE.Mesh(
+            new THREE.SphereGeometry(EARTH_RADIUS * 1.07, 40, 30),
+            new THREE.ShaderMaterial({
+                vertexShader: `
+                    varying vec3 vNormal;
+                    void main() {
+                        vNormal = normalize(normalMatrix * normal);
+                        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+                    }
+                `,
+                fragmentShader: `
+                    varying vec3 vNormal;
+                    void main() {
+                        float intensity = pow(0.65 - dot(vNormal, vec3(0.0, 0.0, 1.0)), 3.0);
+                        gl_FragColor = vec4(0.24, 0.68, 1.0, 1.0) * intensity * 1.25;
+                    }
+                `,
+                blending: THREE.AdditiveBlending,
+                side: THREE.BackSide,
+                transparent: true,
+                depthWrite: false
+            })
+        );
+        scene.add(atmosphereMesh);
+
+        let starPoints = null;
+        function buildStarfield(count) {
+            if (starPoints) {
+                scene.remove(starPoints);
+                starPoints.geometry.dispose();
+                starPoints.material.dispose();
+            }
+            const positions = new Float32Array(count * 3);
+            for (let i = 0; i < count; i++) {
+                const r = 85 + Math.random() * 110;
+                const theta = Math.random() * Math.PI * 2;
+                const phi = Math.acos(2 * Math.random() - 1);
+                positions[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+                positions[i * 3 + 1] = r * Math.cos(phi);
+                positions[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
+            }
+            const geo = new THREE.BufferGeometry();
+            geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+            const mat = new THREE.PointsMaterial({ color: 0xdbeafe, size: 0.42, transparent: true, opacity: 0.8 });
+            starPoints = new THREE.Points(geo, mat);
+            scene.add(starPoints);
+        }
+
+        function applyQualityPreset(presetKey, silent = false) {
+            currentQuality = presetKey;
+            const cfg = QUALITY_PRESETS[presetKey];
+
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, cfg.pixelRatio));
+            renderer.setSize(window.innerWidth, window.innerHeight);
+
+            earthMesh.geometry.dispose();
+            earthMesh.geometry = new THREE.SphereGeometry(EARTH_RADIUS, cfg.segments, Math.round(cfg.segments * 0.75));
+
+            earthMaterial.bumpMap = cfg.bump ? bumpTexture : null;
+            earthMaterial.specularMap = cfg.bump ? specTexture : null;
+            earthMaterial.needsUpdate = true;
+
+            cloudMesh.visible = cfg.clouds;
+            buildStarfield(cfg.stars);
+
+            document.getElementById('qualityLabel').textContent = cfg.label;
+            needsRender = true;
+            if (!silent) {
+                showToast(`Режим графики: ${cfg.label}`);
+            }
+        }
+
+        // ============================================================================
+        // МАТЕМАТИКА КООРДИНАТ И МАРКЕРЫ НА ГЛОБУСЕ
+        // ============================================================================
+        function latLngToVector3(lat, lng, radius = EARTH_RADIUS) {
+            const phi = (90 - lat) * (Math.PI / 180);
+            const theta = (lng + 180) * (Math.PI / 180);
+            return new THREE.Vector3(
+                -(radius * Math.sin(phi) * Math.cos(theta)),
+                radius * Math.cos(phi),
+                radius * Math.sin(phi) * Math.sin(theta)
+            );
+        }
+
+        function getRotationForLatLng(lat, lng) {
+            return {
+                x: (lat * Math.PI) / 180,
+                y: -((lng + 90) * Math.PI / 180)
+            };
+        }
+
+        const markersOverlay = document.getElementById('markersOverlay');
+        const pinElements = new Map();
+
+        function initLandmarkPins() {
+            markersOverlay.innerHTML = '';
+            pinElements.clear();
+
+            LANDMARKS.forEach(item => {
+                const pos3D = latLngToVector3(item.lat, item.lng, EARTH_RADIUS * 1.005);
+                const el = document.createElement('div');
+                el.className = 'globe-pin';
+                el.dataset.id = item.id;
+                el.innerHTML = `
+                    <div class="pin-dot-wrap">
+                        <div class="pin-core" style="background-color: ${item.color};">${item.icon}</div>
+                    </div>
+                    <div class="pin-label">${item.title}</div>
+                `;
+                el.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    selectLandmark(item.id, true);
+                });
+                markersOverlay.appendChild(el);
+                pinElements.set(item.id, { el, pos3D, data: item });
+            });
+        }
+
+        // ============================================================================
+        // УПРАВЛЕНИЕ ГЛОБУСОМ, СОСТОЯНИЕ И ЭКСПЕДИЦИЯ
+        // ============================================================================
+        let targetRotX = 0.45;
+        let targetRotY = -2.65;
+        let currentRotX = targetRotX;
+        let currentRotY = targetRotY;
+
+        let velocityX = 0;
+        let velocityY = 0;
+        let isDragging = false;
+        let prevMouseX = 0;
+        let prevMouseY = 0;
+
+        let targetCameraZ = INITIAL_CAMERA_DISTANCE;
+        let currentCameraZ = INITIAL_CAMERA_DISTANCE;
+        const MIN_CAMERA_Z = 6.3;
+        const MAX_CAMERA_Z = 22.0;
+
+        let autoRotate = true;
+        let isFlying = false;
+        let needsRender = true;
+        let isTabVisible = true;
+        let currentRegionFilter = 'all';
+        let selectedLandmarkId = null;
+        const solvedLandmarks = new Set();
+
+        document.addEventListener('visibilitychange', () => {
+            isTabVisible = !document.hidden;
+            if (isTabVisible) needsRender = true;
+        });
+
+        container.addEventListener('mousedown', (e) => {
+            isDragging = true;
+            isFlying = false;
+            needsRender = true;
+            prevMouseX = e.clientX;
+            prevMouseY = e.clientY;
+            velocityX = 0;
+            velocityY = 0;
+        });
+
+        window.addEventListener('mousemove', (e) => {
+            if (!isDragging) return;
+            const dx = e.clientX - prevMouseX;
+            const dy = e.clientY - prevMouseY;
+            prevMouseX = e.clientX;
+            prevMouseY = e.clientY;
+
+            const speed = 0.0052 * (currentCameraZ / INITIAL_CAMERA_DISTANCE);
+            velocityY = dx * speed;
+            velocityX = dy * speed;
+
+            targetRotY += velocityY;
+            targetRotX = Math.max(-Math.PI / 2.1, Math.min(Math.PI / 2.1, targetRotX + velocityX));
+            needsRender = true;
+        });
+
+        window.addEventListener('mouseup', () => {
+            isDragging = false;
+        });
+
+        let initialPinchDist = null;
+        container.addEventListener('touchstart', (e) => {
+            isFlying = false;
+            needsRender = true;
+            if (e.touches.length === 1) {
+                isDragging = true;
+                prevMouseX = e.touches[0].clientX;
+                prevMouseY = e.touches[0].clientY;
+                velocityX = 0;
+                velocityY = 0;
+            } else if (e.touches.length === 2) {
+                isDragging = false;
+                initialPinchDist = Math.hypot(
+                    e.touches[0].clientX - e.touches[1].clientX,
+                    e.touches[0].clientY - e.touches[1].clientY
+                );
+            }
+        }, { passive: true });
+
+        container.addEventListener('touchmove', (e) => {
+            if (e.touches.length === 1 && isDragging) {
+                const dx = e.touches[0].clientX - prevMouseX;
+                const dy = e.touches[0].clientY - prevMouseY;
+                prevMouseX = e.touches[0].clientX;
+                prevMouseY = e.touches[0].clientY;
+
+                const speed = 0.006 * (currentCameraZ / INITIAL_CAMERA_DISTANCE);
+                velocityY = dx * speed;
+                velocityX = dy * speed;
+
+                targetRotY += velocityY;
+                targetRotX = Math.max(-Math.PI / 2.1, Math.min(Math.PI / 2.1, targetRotX + velocityX));
+                needsRender = true;
+            } else if (e.touches.length === 2 && initialPinchDist) {
+                const dist = Math.hypot(
+                    e.touches[0].clientX - e.touches[1].clientX,
+                    e.touches[0].clientY - e.touches[1].clientY
+                );
+                targetCameraZ = Math.max(MIN_CAMERA_Z, Math.min(MAX_CAMERA_Z, targetCameraZ + (initialPinchDist - dist) * 0.03));
+                initialPinchDist = dist;
+                needsRender = true;
+            }
+        }, { passive: true });
+
+        container.addEventListener('touchend', () => {
+            isDragging = false;
+            initialPinchDist = null;
+        });
+
+        container.addEventListener('wheel', (e) => {
+            e.preventDefault();
+            targetCameraZ = Math.max(MIN_CAMERA_Z, Math.min(MAX_CAMERA_Z, targetCameraZ + e.deltaY * 0.008));
+            needsRender = true;
+        }, { passive: false });
+
+        // ============================================================================
+        // ПРОЕКЦИЯ 3D-ТОЧЕК В 2D-ЭКРАН
+        // ============================================================================
+        const tempWorldPos = new THREE.Vector3();
+        const cameraDir = new THREE.Vector3();
+
+        function updatePinsScreenPositions() {
+            const widthHalf = window.innerWidth / 2;
+            const heightHalf = window.innerHeight / 2;
+            const searchQuery = document.getElementById('searchInput').value.trim().toLowerCase();
+
+            cameraDir.copy(camera.position).normalize();
+            const visibleLabelsRects = [];
+
+            pinElements.forEach(({ el, pos3D, data }) => {
+                const matchesRegion = currentRegionFilter === 'all' || data.region === currentRegionFilter;
+                const matchesSearch = !searchQuery ||
+                    data.title.toLowerCase().includes(searchQuery) ||
+                    data.country.toLowerCase().includes(searchQuery) ||
+                    data.era.toLowerCase().includes(searchQuery);
+
+                if (!matchesRegion || !matchesSearch) {
+                    el.style.display = 'none';
+                    return;
+                }
+
+                tempWorldPos.copy(pos3D).applyMatrix4(earthGroup.matrixWorld);
+                const facing = tempWorldPos.clone().normalize().dot(cameraDir);
+
+                if (facing < 0.14) {
+                    el.style.display = 'none';
+                    return;
+                }
+
+                el.style.display = 'flex';
+                tempWorldPos.project(camera);
+                const x = (tempWorldPos.x * widthHalf) + widthHalf;
+                const y = -(tempWorldPos.y * heightHalf) + heightHalf;
+
+                el.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+
+                const isSelected = data.id === selectedLandmarkId;
+                el.classList.toggle('active', isSelected);
+                el.classList.toggle('solved', solvedLandmarks.has(data.id));
+
+                if (isSelected) {
+                    el.classList.remove('label-hidden');
+                    visibleLabelsRects.push({ x, y });
+                } else if (currentCameraZ > 12.5) {
+                    el.classList.add('label-hidden');
+                } else {
+                    const overlaps = visibleLabelsRects.some(r => Math.abs(r.x - x) < 130 && Math.abs(r.y - y) < 25);
+                    if (overlaps) {
+                        el.classList.add('label-hidden');
+                    } else {
+                        el.classList.remove('label-hidden');
+                        visibleLabelsRects.push({ x, y });
+                    }
+                }
+            });
+        }
+
+        // ============================================================================
+        // ОТКРЫТИЕ ДОСТОПРИМЕЧАТЕЛЬНОСТИ И РЕАКЦИЯ ПРОФЕССОРА МАТЕО ВЕГА
+        // ============================================================================
+        function selectLandmark(id, flyCamera = true) {
+            const item = LANDMARKS.find(l => l.id === id);
+            if (!item) return;
+
+            selectedLandmarkId = id;
+            autoRotate = false;
+            needsRender = true;
+            updateAutoRotateButtonUI();
+
+            if (flyCamera) {
+                const rot = getRotationForLatLng(item.lat, item.lng);
+                const twoPi = Math.PI * 2;
+                const diffY = ((rot.y - currentRotY + Math.PI) % twoPi + twoPi) % twoPi - Math.PI;
+                const desktopOffset = window.innerWidth >= 640 ? -0.22 : 0;
+
+                targetRotY = currentRotY + diffY + desktopOffset;
+                targetRotX = Math.max(-Math.PI / 2.2, Math.min(Math.PI / 2.2, rot.x - (window.innerWidth < 640 ? 0.18 : 0)));
+                targetCameraZ = Math.min(targetCameraZ, 8.6);
+                isFlying = true;
+            }
+
+            document.getElementById('drawerRegionBadge').textContent = item.regionLabel;
+            const latStr = `${Math.abs(item.lat).toFixed(3)}° ${item.lat >= 0 ? 'N' : 'S'}`;
+            const lngStr = `${Math.abs(item.lng).toFixed(3)}° ${item.lng >= 0 ? 'E' : 'W'}`;
+            document.getElementById('drawerCoords').textContent = `${latStr}, ${lngStr}`;
+
+            document.getElementById('drawerCountry').textContent = item.country;
+            document.getElementById('drawerEra').textContent = item.era;
+            document.getElementById('drawerTitle').textContent = item.title;
+            document.getElementById('drawerDescription').textContent = item.description;
+            document.getElementById('drawerMystery').textContent = item.mystery;
+            document.getElementById('drawerFact').textContent = item.fact;
+
+            const quizSection = document.getElementById('quizSection');
+            const storySection = document.getElementById('storySection');
+            const quizFeedback = document.getElementById('quizFeedback');
+            const quizOptions = document.getElementById('quizOptions');
+            const skipBtn = document.getElementById('skipQuizBtn');
+
+            quizFeedback.classList.add('hidden');
+            skipBtn.classList.remove('hidden');
+
+            if (solvedLandmarks.has(item.id)) {
+                quizSection.classList.add('hidden');
+                storySection.classList.remove('hidden');
+                setMateoEmotion('joy', `Мы уже изучили «${item.title}»! Можешь переключить вид на схему артефакта или лететь к следующей точке.`);
+            } else {
+                quizSection.classList.remove('hidden');
+                storySection.classList.add('hidden');
+                document.getElementById('quizQuestion').textContent = item.quiz.question;
+                quizOptions.innerHTML = '';
+
+                item.quiz.options.forEach((opt, idx) => {
+                    const btn = document.createElement('button');
+                    btn.className = 'w-full text-left text-xs sm:text-sm px-3 py-2 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-700 text-slate-200 transition-colors flex items-center gap-2.5';
+                    btn.innerHTML = `<span class="w-5 h-5 rounded-full bg-slate-800 border border-slate-600 flex items-center justify-center text-[11px] font-bold shrink-0">${idx + 1}</span><span>${opt}</span>`;
+                    btn.onclick = () => handleQuizAnswer(item, idx);
+                    quizOptions.appendChild(btn);
+                });
+
+                setMateoEmotion(
+                    'thinking',
+                    `Точка «${item.title}». Вопрос непростой — если застрянешь, дам лишь мелкую подсказку.`,
+                    `¡Hola! Загадка по объекту «${item.title}» непростая. Подумай сам, а если нужно — нажми на мелкую подсказку.`
+                );
+            }
+
+            const drawer = document.getElementById('artifactDrawer');
+            drawer.classList.remove('translate-y-full', 'sm:-translate-x-[115%]', 'opacity-0', 'pointer-events-none');
+            setTimeout(() => renderArtifactArtwork(item), 30);
+        }
+
+        function handleQuizAnswer(item, selectedIdx) {
+            const isCorrect = selectedIdx === item.quiz.correctIndex;
+            const quizFeedback = document.getElementById('quizFeedback');
+            const buttons = document.getElementById('quizOptions').querySelectorAll('button');
+
+            buttons.forEach((btn, i) => {
+                btn.disabled = true;
+                if (i === item.quiz.correctIndex) {
+                    btn.classList.remove('bg-slate-950', 'border-slate-700');
+                    btn.classList.add('bg-emerald-500/20', 'border-emerald-500', 'text-emerald-200');
+                } else if (i === selectedIdx && !isCorrect) {
+                    btn.classList.remove('bg-slate-950', 'border-slate-700');
+                    btn.classList.add('bg-rose-500/20', 'border-rose-500', 'text-rose-200');
+                }
+            });
+
+            quizFeedback.classList.remove('hidden');
+            if (isCorrect) {
+                quizFeedback.className = 'text-xs rounded-xl p-2.5 leading-relaxed bg-emerald-950/90 border border-emerald-500/50 text-emerald-200';
+                quizFeedback.innerHTML = `<strong>✨ Верно!</strong> ${item.quiz.explanation}`;
+                setMateoEmotion(
+                    'joy',
+                    `¡Excelente! Блестящий ответ, коллега! Архив по локации «${item.title}» открыт. Продолжаем экспедицию!`,
+                    `¡Bravo! Точно в цель! Я знал, что ты разгадаешь эту тайну. Листай ниже, чтобы прочитать полное досье!`
+                );
+            } else {
+                quizFeedback.className = 'text-xs rounded-xl p-2.5 leading-relaxed bg-amber-950/90 border border-amber-500/50 text-amber-200';
+                quizFeedback.innerHTML = `<strong>📜 Пояснение:</strong> ${item.quiz.explanation}`;
+                setMateoEmotion(
+                    'puzzled',
+                    `Ничего страшного, в полевых исследованиях бывают сюрпризы! Я открыл для тебя полное досье объекта.`,
+                    `Хм, почти угадал! В науке ошибки — лучший путь к истине. Я уже разблокировал архивную справку ниже!`
+                );
+            }
+
+            solvedLandmarks.add(item.id);
+            updateProgressCounter();
+            document.getElementById('storySection').classList.remove('hidden');
+            document.getElementById('skipQuizBtn').classList.add('hidden');
+            needsRender = true;
+        }
+
+        function closeDrawer() {
+            selectedLandmarkId = null;
+            needsRender = true;
+            const drawer = document.getElementById('artifactDrawer');
+            drawer.classList.add('translate-y-full', 'sm:-translate-x-[115%]', 'opacity-0', 'pointer-events-none');
+            setMateoEmotion('greeting', 'Куда направим курс дальше? Выбирай любую точку на глобусе или нажми «Следующий объект».');
+        }
+
+        function updateProgressCounter() {
+            document.getElementById('solvedCounter').textContent = solvedLandmarks.size;
+            document.getElementById('totalCounter').textContent = LANDMARKS.length;
+            const filterCountEl = document.getElementById('filterAllCount');
+            if (filterCountEl) filterCountEl.textContent = LANDMARKS.length;
+        }
+
+        function updateAutoRotateButtonUI() {
+            const btn = document.getElementById('autoRotateBtn');
+            if (autoRotate) {
+                btn.classList.add('border-amber-500/60', 'text-amber-400');
+                btn.classList.remove('border-slate-700', 'text-slate-400');
+            } else {
+                btn.classList.remove('border-amber-500/60', 'text-amber-400');
+                btn.classList.add('border-slate-700', 'text-slate-400');
+            }
+        }
+
+        function showToast(msg) {
+            const toast = document.getElementById('toastNotification');
+            toast.textContent = msg;
+            toast.classList.remove('opacity-0');
+            clearTimeout(window._toastTimer);
+            window._toastTimer = setTimeout(() => toast.classList.add('opacity-0'), 2200);
+        }
+
+        // ============================================================================
+        // ОБРАБОТЧИКИ UI И КНОПОК ПРОФЕССОРА МАТЕО ВЕГА
+        // ============================================================================
+        document.getElementById('closeDrawerBtn').addEventListener('click', closeDrawer);
+
+        document.getElementById('toggleArtworkModeBtn').addEventListener('click', () => {
+            artworkBlueprintMode = !artworkBlueprintMode;
+            document.getElementById('artworkModeIcon').textContent = artworkBlueprintMode ? '🖼️' : '📐';
+            document.getElementById('artworkModeText').textContent = artworkBlueprintMode ? 'Иллюстрация' : 'Схема артефакта';
+            const item = LANDMARKS.find(l => l.id === selectedLandmarkId);
+            if (item) {
+                renderArtifactArtwork(item);
+                setMateoEmotion('surprised', artworkBlueprintMode
+                    ? `Ого! Включён сканер-чертёж «Хронос-7» для объекта «${item.title}». Обрати внимание на координаты и эпоху.`
+                    : `Возвращаем панорамную реконструкцию локации «${item.title}».`);
+            }
+        });
+
+        function giveMateoHint() {
+            const item = LANDMARKS.find(l => l.id === selectedLandmarkId);
+            if (!item) {
+                setMateoEmotion('thinking', 'Выбери объект на глобусе — тогда я смогу дать мелкий намёк к его загадке.');
+                return;
+            }
+            setMateoEmotion('thinking', item.hint, item.hint);
+        }
+
+        document.getElementById('askMateoHintBtn').addEventListener('click', giveMateoHint);
+        document.getElementById('mateoHintActionBtn').addEventListener('click', giveMateoHint);
+
+        function goToNextLandmark() {
+            if (!selectedLandmarkId) {
+                const unsolved = LANDMARKS.find(l => !solvedLandmarks.has(l.id)) || LANDMARKS[0];
+                selectLandmark(unsolved.id, true);
+                return;
+            }
+            const idx = LANDMARKS.findIndex(l => l.id === selectedLandmarkId);
+            const next = LANDMARKS[(idx + 1) % LANDMARKS.length];
+            selectLandmark(next.id, true);
+        }
+
+        document.getElementById('nextTourBtn').addEventListener('click', goToNextLandmark);
+        document.getElementById('mateoNextActionBtn').addEventListener('click', goToNextLandmark);
+
+        let mateoCollapsed = false;
+        document.getElementById('toggleMateoCollapseBtn').addEventListener('click', () => {
+            mateoCollapsed = !mateoCollapsed;
+            document.getElementById('mateoSpeechText').classList.toggle('hidden', mateoCollapsed);
+            document.getElementById('mateoActionsRow').classList.toggle('hidden', mateoCollapsed);
+            document.getElementById('toggleMateoCollapseBtn').textContent = mateoCollapsed ? '▴' : '▾';
+        });
+
+        document.getElementById('skipQuizBtn').addEventListener('click', () => {
+            if (!selectedLandmarkId) return;
+            solvedLandmarks.add(selectedLandmarkId);
+            updateProgressCounter();
+            document.getElementById('quizSection').classList.add('hidden');
+            document.getElementById('storySection').classList.remove('hidden');
+            setMateoEmotion('thinking', 'Архив разблокирован! Изучи историческую справку и переходи к следующей точке.');
+            needsRender = true;
+        });
+
+        document.getElementById('zoomToArtifactBtn').addEventListener('click', () => {
+            targetCameraZ = MIN_CAMERA_Z + 0.4;
+            needsRender = true;
+        });
+
+        document.getElementById('copyCoordsBtn').addEventListener('click', () => {
+            const item = LANDMARKS.find(l => l.id === selectedLandmarkId);
+            if (!item) return;
+            const text = `${item.lat.toFixed(5)}, ${item.lng.toFixed(5)}`;
+            const tmp = document.createElement('input');
+            tmp.value = text;
+            document.body.appendChild(tmp);
+            tmp.select();
+            document.execCommand('copy');
+            document.body.removeChild(tmp);
+            showToast(`Координаты скопированы: ${text}`);
+        });
+
+        document.getElementById('randomArtifactBtn').addEventListener('click', () => {
+            const pool = LANDMARKS.filter(l => l.id !== selectedLandmarkId);
+            const pick = pool[Math.floor(Math.random() * pool.length)];
+            selectLandmark(pick.id, true);
+        });
+
+        document.getElementById('qualityToggleBtn').addEventListener('click', () => {
+            const order = ['low', 'medium', 'high'];
+            const nextKey = order[(order.indexOf(currentQuality) + 1) % order.length];
+            applyQualityPreset(nextKey, false);
+        });
+
+        document.getElementById('regionFilters').addEventListener('click', (e) => {
+            const chip = e.target.closest('.region-chip');
+            if (!chip) return;
+
+            currentRegionFilter = chip.dataset.region;
+            document.querySelectorAll('.region-chip').forEach(c => {
+                c.classList.remove('bg-amber-500', 'text-slate-950', 'font-semibold', 'active');
+                c.classList.add('bg-slate-950/95', 'text-slate-200', 'border', 'border-slate-700');
+            });
+
+            chip.classList.remove('bg-slate-950/95', 'text-slate-200', 'border', 'border-slate-700');
+            chip.classList.add('bg-amber-500', 'text-slate-950', 'font-semibold', 'active');
+            needsRender = true;
+            setMateoEmotion('greeting', `Фильтр обновлён: ${chip.textContent.trim()}. Посмотрим, какие тайны хранит этот регион!`);
+        });
+
+        const searchInput = document.getElementById('searchInput');
+        const clearSearchBtn = document.getElementById('clearSearchBtn');
+        const searchDropdown = document.getElementById('searchResultsDropdown');
+
+        searchInput.addEventListener('input', () => {
+            const q = searchInput.value.trim().toLowerCase();
+            clearSearchBtn.classList.toggle('hidden', q.length === 0);
+            needsRender = true;
+
+            if (!q) {
+                searchDropdown.classList.add('hidden');
+                return;
+            }
+
+            const matches = LANDMARKS.filter(l =>
+                l.title.toLowerCase().includes(q) ||
+                l.country.toLowerCase().includes(q) ||
+                l.era.toLowerCase().includes(q)
+            );
+
+            if (matches.length === 0) {
+                searchDropdown.innerHTML = `<div class="p-3 text-xs text-slate-400 text-center">Ничего не найдено по запросу «${searchInput.value}»</div>`;
+            } else {
+                searchDropdown.innerHTML = matches.map(m => `
+                    <button data-id="${m.id}" class="search-item w-full flex items-center gap-3 px-3.5 py-2 hover:bg-slate-900 text-left border-b border-slate-800 last:border-none">
+                        <span class="text-base">${m.icon}</span>
+                        <div class="min-w-0 flex-1">
+                            <div class="text-xs font-semibold text-white truncate">${m.title}</div>
+                            <div class="text-[11px] text-slate-400 truncate">${m.country} • ${m.era}</div>
+                        </div>
+                    </button>
+                `).join('');
+            }
+            searchDropdown.classList.remove('hidden');
+        });
+
+        searchDropdown.addEventListener('click', (e) => {
+            const item = e.target.closest('.search-item');
+            if (!item) return;
+            searchDropdown.classList.add('hidden');
+            selectLandmark(item.dataset.id, true);
+        });
+
+        clearSearchBtn.addEventListener('click', () => {
+            searchInput.value = '';
+            clearSearchBtn.classList.add('hidden');
+            searchDropdown.classList.add('hidden');
+            needsRender = true;
+        });
+
+        document.addEventListener('click', (e) => {
+            if (!searchDropdown.contains(e.target) && e.target !== searchInput) {
+                searchDropdown.classList.add('hidden');
+            }
+        });
+
+        document.getElementById('autoRotateBtn').addEventListener('click', () => {
+            autoRotate = !autoRotate;
+            needsRender = true;
+            updateAutoRotateButtonUI();
+            showToast(autoRotate ? 'Автовращение планеты включено' : 'Автовращение остановлено');
+        });
+
+        document.getElementById('resetGlobeBtn').addEventListener('click', () => {
+            closeDrawer();
+            targetCameraZ = INITIAL_CAMERA_DISTANCE;
+            autoRotate = true;
+            needsRender = true;
+            updateAutoRotateButtonUI();
+        });
+
+        document.getElementById('zoomInBtn').addEventListener('click', () => {
+            targetCameraZ = Math.max(MIN_CAMERA_Z, targetCameraZ - 1.8);
+            needsRender = true;
+        });
+
+        document.getElementById('zoomOutBtn').addEventListener('click', () => {
+            targetCameraZ = Math.min(MAX_CAMERA_Z, targetCameraZ + 1.8);
+            needsRender = true;
+        });
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            needsRender = true;
+            const item = LANDMARKS.find(l => l.id === selectedLandmarkId);
+            if (item) renderArtifactArtwork(item);
+        });
+
+        // ============================================================================
+        // УМНЫЙ ЦИКЛ РЕНДЕРА (RENDER-ON-DEMAND) + МОНИТОРИНГ FPS ДЛЯ СЛАБЫХ ПК
+        // ============================================================================
+        let frameCount = 0;
+        let lastFpsCheck = performance.now();
+        let lowFpsStrikes = 0;
+
+        function animate(now) {
+            requestAnimationFrame(animate);
+
+            if (!isTabVisible) return;
+
+            const currentTime = typeof now === 'number' ? now : performance.now();
+            frameCount++;
+            if (currentTime - lastFpsCheck >= 1000) {
+                const fps = Math.round((frameCount * 1000) / (currentTime - lastFpsCheck));
+                frameCount = 0;
+                lastFpsCheck = currentTime;
+
+                const fpsTextEl = document.getElementById('fpsText');
+                const fpsDotEl = document.getElementById('fpsIndicator');
+                if (fpsTextEl) fpsTextEl.textContent = `(${fps} FPS)`;
+
+                if (fpsDotEl) {
+                    if (fps >= 40) {
+                        fpsDotEl.className = 'w-2 h-2 rounded-full bg-emerald-400';
+                        lowFpsStrikes = 0;
+                    } else if (fps >= 24) {
+                        fpsDotEl.className = 'w-2 h-2 rounded-full bg-amber-400';
+                    } else {
+                        fpsDotEl.className = 'w-2 h-2 rounded-full bg-rose-500';
+                        lowFpsStrikes++;
+                        if (lowFpsStrikes >= 3 && currentQuality !== 'low') {
+                            const nextDown = currentQuality === 'high' ? 'medium' : 'low';
+                            applyQualityPreset(nextDown, true);
+                            showToast(`Автооптимизация: графика снижена до «${QUALITY_PRESETS[nextDown].label}»`);
+                            lowFpsStrikes = 0;
+                        }
+                    }
+                }
+            }
+
+            let isMoving = isDragging || isFlying;
+            if (!isDragging) {
+                if (autoRotate && !selectedLandmarkId) {
+                    targetRotY -= 0.0014;
+                    isMoving = true;
+                } else if (!isFlying) {
+                    if (Math.abs(velocityX) > 0.00005 || Math.abs(velocityY) > 0.00005) {
+                        velocityX *= 0.91;
+                        velocityY *= 0.91;
+                        targetRotY += velocityY;
+                        targetRotX = Math.max(-Math.PI / 2.1, Math.min(Math.PI / 2.1, targetRotX + velocityX));
+                        isMoving = true;
+                    }
+                }
+            }
+
+            const diffX = targetRotX - currentRotX;
+            const diffY = targetRotY - currentRotY;
+            const diffZ = targetCameraZ - currentCameraZ;
+
+            if (Math.abs(diffX) > 0.0002 || Math.abs(diffY) > 0.0002 || Math.abs(diffZ) > 0.002) {
+                const lerpSpeed = isFlying ? 0.07 : 0.13;
+                currentRotX += diffX * lerpSpeed;
+                currentRotY += diffY * lerpSpeed;
+                currentCameraZ += diffZ * 0.11;
+                isMoving = true;
+            } else {
+                isFlying = false;
+            }
+
+            if (isMoving || needsRender) {
+                earthGroup.rotation.x = currentRotX;
+                earthGroup.rotation.y = currentRotY;
+                camera.position.z = currentCameraZ;
+
+                if (cloudMesh.visible) {
+                    cloudMesh.rotation.y += 0.00025;
+                }
+
+                earthGroup.updateMatrixWorld();
+                updatePinsScreenPositions();
+                renderer.render(scene, camera);
+                needsRender = false;
+            }
+        }
+
+        function bootApp() {
+            initMateoModels();
+
+            const cores = navigator.hardwareConcurrency || 4;
+            if (cores <= 2) {
+                applyQualityPreset('low', true);
+            } else {
+                applyQualityPreset('medium', true);
+            }
+
+            initLandmarkPins();
+            updateProgressCounter();
+            requestAnimationFrame(animate);
+        }
+
+        if (document.readyState === 'complete') {
+            bootApp();
+        } else {
+            window.addEventListener('load', bootApp, { once: true });
+        }
+    </script>
+</body>
+</html>
